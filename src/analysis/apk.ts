@@ -20,7 +20,7 @@ import {
   getAttrInt,
   walkElements,
 } from "./axml";
-import { isDexMagic, parseDexStrings } from "./dex";
+import { isDexMagic, parseDex, parseDexStrings } from "./dex";
 import { extractStrings, hexOffset } from "./strings";
 import { buildPermissions } from "./permissions";
 import { fingerprintLibraries } from "./libraries";
@@ -354,7 +354,7 @@ export async function analyzeApk(
   const { manifest, permissions: permNames, activities, splits } = readManifest(manifestDoc);
   const permissionsCatalog = buildPermissions(permNames);
 
-  /* 3. DEX string tables */
+  /* 3. DEX disassembly (strings + types + methods + fields + classes) */
   onProgress(2, ANALYSIS_STEPS[2]);
   const dexFiles = Object.entries(unzipped)
     .filter(([n, b]) => /^classes\d*\.dex$/.test(n) && isDexMagic(b));
@@ -363,21 +363,37 @@ export async function analyzeApk(
   const allDexStrings: string[] = [];
   let dexClassesUnion = "";
   for (const [_name, bytes] of dexFiles) {
-    const parsed = parseDexStrings(bytes);
-    for (let i = 0; i < parsed.strings.length; i++) {
-      const v = parsed.strings[i];
+    const dis = parseDex(bytes);
+    // Strings go to the strings tab + the YARA dex haystack.
+    for (let i = 0; i < dis.strings.length; i++) {
+      const v = dis.strings[i];
       if (!v || v.length < 4) continue;
       allDexStrings.push(v);
       dexClassesUnion += v + "\n";
       if (dexStringEntries.length < 1500 && isDisplayable(v)) {
         dexStringEntries.push({
-          off: hexOffset(parsed.offsets[i]),
+          off: hexOffset(i),
           src: "dex",
           v,
         });
       }
     }
+    // Append type names + method/field signatures to the dex haystack so that
+    // YARA rules looking for class paths (e.g. "Lcom/stub/StubApp;",
+    // "com/google/firebase/messaging") fire even when those exact strings
+    // never appeared in the string_id table.
+    for (const t of dis.types) {
+      if (t) dexClassesUnion += t + "\n";
+    }
+    for (const m of dis.methods) {
+      if (m.className && m.name) dexClassesUnion += m.className + "->" + m.name + m.proto + "\n";
+    }
+    for (const f of dis.fields) {
+      if (f.className && f.name) dexClassesUnion += f.className + "->" + f.name + ":" + f.type + "\n";
+    }
   }
+  // Backwards compat: parseDexStrings still exists for callers that only need strings.
+  void parseDexStrings;
 
   /* 4. Native libs */
   onProgress(3, ANALYSIS_STEPS[3]);
@@ -445,8 +461,8 @@ export async function analyzeApk(
   const permSet = new Set(permNames);
   const nativeBlob = nativeStringsBlob.join("\n");
   const yaraMatches = runYara({
-    manifest: manifestDoc.xml,
-    dex: [dexClassesUnion],
+    manifestXml: manifestDoc.xml,
+    dex: dexClassesUnion,
     native: nativeBlob,
     assets: assetsBlob,
     permissions: permSet,
