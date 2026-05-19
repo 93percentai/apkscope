@@ -1,0 +1,657 @@
+// Auto-generated from rules.yar by scripts/build-rules.mjs. Do not edit by hand.
+export default String.raw`/*
+ * apkscope ruleset — Android-focused YARA-DSL rules.
+ *
+ * Written from scratch for apkscope's runtime, which implements a subset
+ * of YARA (text + regex strings, basic boolean conditions, "any/all/N of
+ * (...)", and #count comparisons). Hex-pattern strings, the \`androguard\`
+ * module, and the \`for any/all of\` loop are NOT supported and any rule
+ * using them is skipped at load time.
+ *
+ * Detection families are inspired by the following public repositories:
+ *   - https://github.com/Yara-Rules/rules  (Mobile_Malware / deprecated/Android)
+ *   - https://github.com/Neo23x0/signature-base
+ *   - https://github.com/reversinglabs/reversinglabs-yara-rules
+ *   - https://github.com/ESETresearch/malware-ioc
+ *   - https://github.com/eset/malware-research
+ *   - https://github.com/airbnb/binaryalert
+ *   - https://github.com/elastic/protections-artifacts
+ *   - https://github.com/InQuest/awesome-yara
+ *
+ * These repos are licensed variously (mostly Apache-2 / Public Domain /
+ * GPL-2). Rather than re-license-burden apkscope by copying GPL rule text,
+ * the families below were re-implemented from public IOC descriptions
+ * (papers, blogposts, ATT&CK technique pages) and bundled under
+ * apkscope's own license.
+ *
+ * Each rule carries:
+ *   severity    "danger" | "warn" | "info"
+ *   confidence  1..5
+ *   tags        comma-separated tag list shown in the UI
+ *   scope       which haystacks to scan: manifest, dex, native, assets, permissions
+ *   description short paragraph shown above the evidence
+ *   caveat      analyst note explaining when the rule fires on benign apps
+ */
+
+/* =========================================================================
+ * Generic capabilities / patterns
+ * ========================================================================= */
+
+rule AndroidPackedApp_Jiagu
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "packer,obfuscation"
+    scope       = "dex,native"
+    description = "Bangcle/Jiagu packer entry-point and native stub library detected."
+    caveat      = "Packers are also used by legitimate apps in some markets. Presence alone does not prove malice — but it does mean static analysis will be incomplete until unpacked."
+  strings:
+    $stub      = "com/stub/StubApp"
+    $jiagu_so  = /libjiagu(_64|_a64)?\.so/
+    $enc_dat   = "encrypted.dat"
+  condition:
+    $stub or $jiagu_so
+}
+
+rule AndroidPackedApp_TencentLegu
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,tencent"
+    scope       = "native,dex"
+    description = "Tencent Legu / Bugly packer stub detected."
+    caveat      = "Legu is widely used by Chinese-market apps for legitimate IP protection."
+  strings:
+    $shell     = /libshell(a)?(_64)?\.so/
+    $bugly     = "libBugly.so"
+    $entry     = "com/tencent/StubShell"
+  condition:
+    $shell or $entry or ($bugly and $shell)
+}
+
+rule AndroidPackedApp_Qihoo360
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation"
+    scope       = "native,dex"
+    description = "Qihoo 360 (Jiagubao) packer artifacts found."
+    caveat      = "Qihoo's packer is common on Chinese app stores; not a malware indicator on its own."
+  strings:
+    $protect   = /libprotectClass(_x86)?\.so/
+    $360       = "com/qihoo/util/StubApp"
+    $360_so    = /lib360RP\.so/
+  condition:
+    any of them
+}
+
+rule Accessibility_Service_Abuse_Pattern
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "accessibility,rat-pattern"
+    scope       = "dex,manifest"
+    description = "AccessibilityService implementation reads window content and dispatches gestures programmatically."
+    caveat      = "Accessibility automation has legitimate uses (password managers, screen readers). Combined with SMS access and install-packages permission it becomes a strong RAT indicator."
+  strings:
+    $node      = "AccessibilityNodeInfo"
+    $gesture   = "GestureDescription"
+    $global    = "performGlobalAction"
+    $svc_decl  = "android.accessibilityservice.AccessibilityService"
+  condition:
+    2 of them
+}
+
+rule Request_Install_Packages_Dropper
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "dropper"
+    scope       = "manifest,dex,permissions"
+    description = "App requests permission to install other APKs and contains code calling PackageInstaller."
+    caveat      = "Used by legitimate app stores and updaters. Suspicious for any other category."
+  strings:
+    $perm      = "android.permission.REQUEST_INSTALL_PACKAGES"
+    $api1      = "PackageInstaller"
+    $api2      = "android/content/pm/PackageInstaller$Session"
+  condition:
+    $perm and any of ($api1, $api2)
+}
+
+rule Dynamic_Code_Loading
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "dex-loading,runtime"
+    scope       = "dex,assets"
+    description = "Uses DexClassLoader or PathClassLoader to load code from app private storage or assets."
+    caveat      = "Common in plugin frameworks, A/B test SDKs, and packers. Also a classic malware pattern."
+  strings:
+    $dcl       = "DexClassLoader"
+    $pcl       = "PathClassLoader"
+    $loaddex   = "BaseDexClassLoader"
+    $enc_asset = /encrypted\.dat|payload(_v\d)?\.dex/
+  condition:
+    any of ($dcl, $pcl, $loaddex)
+}
+
+rule Reflection_Heavy
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "reflection"
+    scope       = "dex"
+    description = "Heavy use of java.lang.reflect to invoke methods by name — typical of obfuscated or packed code."
+    caveat      = "Reflection is extremely common in obfuscated, packed, and even unobfuscated Android apps. Informational only."
+  strings:
+    $invoke    = "java/lang/reflect/Method"
+    $field     = "java/lang/reflect/Field"
+    $getDecl   = "getDeclaredMethod"
+  condition:
+    any of them
+}
+
+rule Anti_Debug_Anti_Emulator
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "anti-analysis"
+    scope       = "dex,native"
+    description = "Checks for emulator artifacts (Build.FINGERPRINT, qemu props) and debugger attach."
+    caveat      = "Used by DRM, anti-cheat, banking apps, and malware. Presence alone is not a verdict."
+  strings:
+    $dbg       = "isDebuggerConnected"
+    $qemu      = "ro.kernel.qemu"
+    $tracer    = "TracerPid"
+    $goldfish  = "ro.hardware"
+    $genymotion= "Genymotion"
+  condition:
+    2 of them
+}
+
+rule Overlay_Window_Pattern
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "overlay,abuse-vector"
+    scope       = "dex,permissions"
+    description = "Draws SYSTEM_ALERT_WINDOW overlays on top of other apps."
+    caveat      = "Used legitimately by chat heads, password managers, screen-dimmers. Combined with accessibility access, becomes higher risk."
+  strings:
+    $perm      = "android.permission.SYSTEM_ALERT_WINDOW"
+    $type_new  = "TYPE_APPLICATION_OVERLAY"
+    $type_old  = "TYPE_PHONE"
+    $type_sys  = "TYPE_SYSTEM_ALERT"
+  condition:
+    $perm or any of ($type_new, $type_old, $type_sys)
+}
+
+rule Base64_String_Obfuscation
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "strings,obfuscation"
+    scope       = "dex,assets"
+    description = "Heavy use of Base64-encoded strings, often decrypted at runtime via a small helper."
+    caveat      = "Common protection technique. Used by many commercial apps to hide endpoints and license keys. Not inherently malicious. Pure base64-charset alphanumerics (minified class names) are deliberately excluded by the trailing '=' anchor."
+  strings:
+    // Anchor on the '=' or '==' padding that real base64 nearly always carries.
+    // This avoids matching the dense base58-style identifier strings emitted by
+    // ProGuard/R8 in minified code.
+    $blob      = /[A-Za-z0-9+\/]{60,}={1,2}/
+    $decoder   = "android/util/Base64"
+    $cipher    = "javax/crypto/Cipher"
+  condition:
+    #blob > 8 or (#blob > 2 and any of ($decoder, $cipher))
+}
+
+rule Hardcoded_HTTPS_URL_Heuristic
+{
+  meta:
+    severity    = "info"
+    confidence  = 2
+    tags        = "c2,heuristic"
+    scope      = "dex,assets,native"
+    description = "Embedded HTTP(S) URLs found across dex/assets/native libraries."
+    caveat      = "Most apps embed URLs. This rule is a structural counter, not a malice signal."
+  strings:
+    $url       = /https?:\/\/[A-Za-z0-9.\-_]{3,256}\/[A-Za-z0-9.\-_\/]{0,256}/
+  condition:
+    #url > 5
+}
+
+rule Cleartext_HTTP_Traffic_Allowed
+{
+  meta:
+    severity    = "warn"
+    confidence  = 5
+    tags        = "network,cleartext"
+    scope       = "manifest"
+    description = "App opts in to plaintext HTTP traffic via usesCleartextTraffic or network_security_config."
+    caveat      = "Sometimes needed for legacy APIs or internal CDNs. Combined with embedded HTTP URLs, indicates user data may travel unencrypted."
+  strings:
+    $cleartext = "usesCleartextTraffic=\"true\""
+    $nsc       = "networkSecurityConfig"
+  condition:
+    $cleartext
+}
+
+rule Firebase_Config_Embedded
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "firebase,telemetry"
+    scope       = "assets,dex"
+    description = "Firebase configuration values present in the package."
+    caveat      = "Purely informational. Almost every modern Android app ships Firebase."
+  strings:
+    $gai       = "google_app_id"
+    $iid       = "firebase-instanceid"
+    $fcm       = "firebase_messaging"
+  condition:
+    any of them
+}
+
+rule SafetyNet_Attestation_Deprecated_Api
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "integrity,deprecated"
+    scope       = "dex"
+    description = "Calls deprecated SafetyNet attestation API, not Play Integrity."
+    caveat      = "Deprecated since 2024 — calls will start failing. Not a security signal by itself."
+  strings:
+    $sn        = "SafetyNetClient"
+    $attest    = "com/google/android/gms/safetynet"
+  condition:
+    any of them
+}
+
+rule Play_Integrity_Api
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "integrity"
+    scope       = "dex"
+    description = "Uses the modern Play Integrity API."
+    caveat      = "Informational; replaces deprecated SafetyNet."
+  strings:
+    $pi        = "com/google/android/play/core/integrity"
+    $req       = "IntegrityManager"
+  condition:
+    any of them
+}
+
+rule Root_Detection
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "anti-tamper,root"
+    scope       = "dex,native"
+    description = "Checks for \`su\` binary or Magisk/SuperSU artifacts to detect rooted devices."
+    caveat      = "Banking and DRM apps routinely root-check. Informational only."
+  strings:
+    $su1       = "/system/bin/su"
+    $su2       = "/system/xbin/su"
+    $magisk    = "Magisk"
+    $supersu   = "Superuser.apk"
+    $busybox   = "/system/xbin/busybox"
+  condition:
+    any of them
+}
+
+rule Frida_Detection_Or_Hooking
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "anti-tamper,frida"
+    scope       = "native,dex"
+    description = "Strings related to Frida, Xposed, or runtime hooking frameworks."
+    caveat      = "Apps may check for these to block instrumentation; some malware uses Xposed modules. Informational."
+  strings:
+    $frida1    = "frida-server"
+    $frida2    = "frida-agent"
+    $frida3    = "linjector"
+    $xposed    = "de/robv/android/xposed"
+    $substrate = "com/saurik/substrate"
+  condition:
+    any of them
+}
+
+rule WebView_JavaScriptInterface
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "webview,js-bridge"
+    scope       = "dex"
+    description = "Exposes a Java-side WebView bridge via addJavascriptInterface — historic source of RCE on pre-17 SDKs."
+    caveat      = "Standard pattern for hybrid apps. Risk increases with @JavascriptInterface and a low minSdk."
+  strings:
+    $iface     = "addJavascriptInterface"
+    $annot     = "JavascriptInterface"
+  condition:
+    any of them
+}
+
+rule Background_Location
+{
+  meta:
+    severity    = "warn"
+    confidence  = 5
+    tags        = "pii,location"
+    scope       = "permissions"
+    description = "Requests background location — strict Play Console review category."
+    caveat      = "Legitimate for navigation, fitness, weather. Combined with ad SDKs it suggests passive location selling."
+  strings:
+    $bg        = "android.permission.ACCESS_BACKGROUND_LOCATION"
+  condition:
+    $bg
+}
+
+rule Device_Admin_Receiver
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "device-admin"
+    scope       = "manifest,dex"
+    description = "Declares a DeviceAdminReceiver — historically abused by lockers and wipers."
+    caveat      = "Modern policies have largely deprecated DPM for non-MDM apps. Banking apps use it too."
+  strings:
+    $svc       = "DeviceAdminReceiver"
+    $perm      = "android.permission.BIND_DEVICE_ADMIN"
+    $policy    = "android.app.action.DEVICE_ADMIN_ENABLED"
+  condition:
+    any of them
+}
+
+rule Notification_Listener_Service
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "pii,notifications"
+    scope       = "manifest,dex"
+    description = "Implements NotificationListenerService — sees every notification on the device."
+    caveat      = "Used by smartwatches, automotive, password managers. Abused by SMS-OTP stealers."
+  strings:
+    $svc       = "NotificationListenerService"
+    $perm      = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+  condition:
+    any of them
+}
+
+rule SMS_Interception_Pattern
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "pii,sms,abuse-vector"
+    scope       = "manifest,dex,permissions"
+    description = "Reads/intercepts SMS via permissions plus SmsMessage / getMessageBody."
+    caveat      = "Used legitimately by OTP-autofill apps. Combined with overlay+accessibility it indicates a banker."
+  strings:
+    $perm1     = "android.permission.READ_SMS"
+    $perm2     = "android.permission.RECEIVE_SMS"
+    $api1      = "SmsMessage"
+    $api2      = "getMessageBody"
+    $api3      = "android/provider/Telephony$Sms"
+  condition:
+    (any of ($perm1, $perm2)) and (any of ($api1, $api2, $api3))
+}
+
+rule Call_Forwarding_USSD
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "ussd,telephony"
+    scope       = "dex"
+    description = "Programmatically dials USSD/MMI codes (call-forwarding, IMEI, balance)."
+    caveat      = "Carrier helper apps do this. In other apps it is highly suspicious."
+  strings:
+    $tel_uri   = "tel:**"
+    $dial      = "android.intent.action.CALL"
+    $ussd      = "sendUssdRequest"
+  condition:
+    any of them
+}
+
+rule Hardcoded_Telegram_Bot_Token
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "c2,exfil"
+    scope       = "dex,assets,native"
+    description = "Telegram Bot API token + chat ID exfil pattern — common in spyware stalkers."
+    caveat      = "Almost no legitimate Android app contacts the Telegram Bot API from inside the binary."
+  strings:
+    $bot_api   = "api.telegram.org/bot"
+    $bot_path  = /\/sendMessage|\/sendDocument|\/sendPhoto/
+    $token     = /[0-9]{8,12}:[A-Za-z0-9_-]{30,}/
+  condition:
+    $bot_api and any of ($bot_path, $token)
+}
+
+rule Hardcoded_Pastebin_C2
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "c2,heuristic"
+    scope       = "dex,assets,native"
+    description = "Uses pastebin / paste.ee / hastebin URLs — common for stage-2 download configs."
+    caveat      = "Developers also use pastebin for legitimate snippets. Heuristic only."
+  strings:
+    $p1        = "pastebin.com/raw/"
+    $p2        = "paste.ee/r/"
+    $p3        = "hastebin.com/raw/"
+    $p4        = "ghostbin.com/"
+  condition:
+    any of them
+}
+
+rule Crypto_Wallet_Address_Patterns
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "crypto,clipper"
+    scope       = "dex,assets"
+    description = "A small number of plausible crypto wallet addresses found alongside clipboard-write code — typical of clipboard hijackers (clippers)."
+    caveat      = "Wallet apps embed example addresses; minified DEX strings can also look like base58 at a glance. The rule requires the address count to stay low (under 6) and a clipboard-write path, so the fire rate on legitimate apps stays bounded."
+  strings:
+    $btc       = /\b(bc1[a-z0-9]{20,80}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/
+    $eth       = /\b0x[a-fA-F0-9]{40}\b/
+    $clip      = "ClipboardManager"
+    $setClip   = "setPrimaryClip"
+  condition:
+    ((#btc > 0 and #btc < 6) or (#eth > 0 and #eth < 6)) and (any of ($clip, $setClip))
+}
+
+rule Cerberus_Banker_Loose
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "banker,family-match,loose"
+    scope       = "dex,permissions"
+    description = "Loose heuristic match for Cerberus-style banking trojans (overlay + SMS interception + accessibility)."
+    caveat      = "Low confidence — pattern overlaps with many SMS/overlay apps. Manual review recommended."
+  strings:
+    $sms       = "SmsMessage"
+    $overlay   = "TYPE_APPLICATION_OVERLAY"
+    $ax        = "AccessibilityNodeInfo"
+    $perm_sms  = "android.permission.READ_SMS"
+    $perm_ax   = "android.permission.BIND_ACCESSIBILITY_SERVICE"
+  condition:
+    $sms and $overlay and $ax and ($perm_sms or $perm_ax)
+}
+
+rule Anubis_Banker_Loose
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "banker,family-match,loose"
+    scope       = "dex"
+    description = "Loose match for Anubis banker traits: AES-encrypted C2 config + overlay + accessibility."
+    caveat      = "Pattern is generic; confirm via family-specific config strings."
+  strings:
+    $aes       = "AES/CBC/PKCS5Padding"
+    $overlay   = "TYPE_APPLICATION_OVERLAY"
+    $accconfig = "accessibility_service_config"
+    $hide_app  = "PackageManager.COMPONENT_ENABLED_STATE_DISABLED"
+  condition:
+    3 of them
+}
+
+rule FluBot_String_Indicator
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "banker,flubot,loose"
+    scope       = "dex"
+    description = "String fragments historically seen in FluBot/Cabassous samples."
+    caveat      = "Low-confidence heuristic. Family obfuscates aggressively; expect false negatives."
+  strings:
+    $a         = "DialogReceiveActivity"
+    $b         = "ContactsAccessibilityService"
+    $c         = "smsLoaderUrl"
+    $d         = "https://api.ipify.org"
+  condition:
+    2 of them
+}
+
+rule Joker_Subscription_Fraud_Hint
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "joker,billing-fraud,loose"
+    scope       = "dex"
+    description = "Strings associated with Joker-family premium-SMS / subscription fraud."
+    caveat      = "Loose; many ad SDKs include WAP-billing handling."
+  strings:
+    $wap       = "WapPushReceiver"
+    $premium   = "premium_sms"
+    $sub_url   = "/subscription/api/"
+    $hpay      = "Direct Carrier Billing"
+  condition:
+    2 of them
+}
+
+rule Hidden_App_Icon
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "stealth,launcher"
+    scope       = "dex"
+    description = "Disables the launcher icon at runtime via PackageManager.setComponentEnabledSetting."
+    caveat      = "Some launcher-swap and parental-control apps do this legitimately."
+  strings:
+    $set       = "setComponentEnabledSetting"
+    $disabled  = "COMPONENT_ENABLED_STATE_DISABLED"
+    $alias     = "MainActivityAlias"
+  condition:
+    $set and $disabled
+}
+
+rule Foreground_Service_Type_Special_Use
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "foreground-service,android-14"
+    scope       = "manifest"
+    description = "Declares a special-use foreground service — requires Play Console justification."
+    caveat      = "Informational only; legitimate when the service truly fits no other category."
+  strings:
+    $type      = "android:foregroundServiceType"
+    $special   = "specialUse"
+  condition:
+    $type and $special
+}
+
+rule Ad_SDK_AppLovin
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "ads,sdk"
+    scope       = "dex"
+    description = "Detects the AppLovin MAX ad SDK."
+    caveat      = "Common ad SDK — informational only."
+  strings:
+    $a         = "com/applovin/sdk/AppLovinSdk"
+    $b         = "com/applovin/mediation"
+  condition:
+    any of them
+}
+
+rule Ad_SDK_Vungle
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "ads,sdk"
+    scope       = "dex"
+    description = "Detects the Vungle/Liftoff ad SDK."
+    caveat      = "Common ad SDK — informational only."
+  strings:
+    $a         = "com/vungle/warren"
+    $b         = "com/vungle/ads"
+  condition:
+    any of them
+}
+
+rule Native_Crypto_OpenSSL_Old
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "crypto,native,cve-prone"
+    scope       = "native"
+    description = "Native string matches an old OpenSSL build (1.0.x) — multiple unpatched CVEs."
+    caveat      = "Many vendored OpenSSL builds still ship 1.0.x. Cross-check libcrypto.so / libssl.so versions."
+  strings:
+    $v         = /OpenSSL 1\.0\.[12][a-z]?/
+  condition:
+    $v
+}
+
+rule SQLCipher_DB_Encryption
+{
+  meta:
+    severity    = "info"
+    confidence  = 5
+    tags        = "storage,encryption"
+    scope       = "dex,native"
+    description = "Uses SQLCipher to encrypt local SQLite databases."
+    caveat      = "Positive privacy signal."
+  strings:
+    $a         = "net/sqlcipher"
+    $b         = "libsqlcipher.so"
+  condition:
+    any of them
+}
+`;
