@@ -88,6 +88,130 @@ rule AndroidPackedApp_Qihoo360
     any of them
 }
 
+rule AndroidPackedApp_BangcleSecneo
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,bangcle"
+    scope       = "native,assets"
+    description = "Bangcle Secneo packer artifacts (libsecexe / libsecmain / libDexHelper / secdataNN.jar)."
+    caveat      = "Bangcle Secneo is widely deployed by Chinese-market app stores; not a malware indicator on its own."
+  strings:
+    $secexe     = /libsecexe\.so/
+    $secmain    = /libsecmain\.so/
+    $dexhelper  = /libDexHelper\.so/
+    $secdata    = /secdata\d+\.jar/
+  condition:
+    any of them
+}
+
+rule AndroidPackedApp_AlibabaMobileGuard
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,alibaba"
+    scope       = "native,dex,assets"
+    description = "Alibaba Mobile Guard / Taobao Security Guard packer (libsgmain / libsgsecuritybody / libmobisec / aliprotect)."
+    caveat      = "Used by most Alibaba/Taobao properties for legitimate IP and anti-tamper protection."
+  strings:
+    $sgmain     = /libsgmainso-[0-9.]+\.so/
+    $sgbody     = /libsgsecuritybody.*\.so/
+    $mobisec    = /libmobisec\.so/
+    $aliprotect = /assets\/aliprotect.*/
+    $cls1       = "com/alibaba/wireless/security"
+    $cls2       = "com/taobao/wireless/security"
+  condition:
+    any of them
+}
+
+rule AndroidPackedApp_NetEaseYidun
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,netease,yidun"
+    scope       = "native,dex"
+    description = "NetEase Yidun (易盾) packer / DRM artifacts."
+    caveat      = "Yidun is NetEase's commercial app-shield. Common in Chinese banking, gaming, and content apps."
+  strings:
+    $so1        = /libyidun\.so/
+    $so2        = /libNGSecurity\.so/
+    $so3        = /libnetease.*\.so/
+    $cls1       = "com/netease/mam"
+    $cls2       = "com/netease/yidun"
+    $cls3       = "com/netease/nis"
+  condition:
+    any of them
+}
+
+rule AndroidPackedApp_Ijiami
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,ijiami"
+    scope       = "native,assets"
+    description = "Ijiami (爱加密) packer artifacts (libexec / libexecmain / ijiami.dat)."
+    caveat      = "Ijiami is a Chinese commercial packer. Used by both legitimate and malicious apps."
+  strings:
+    $exec       = /libexec\.so/
+    $execmain   = /libexecmain\.so/
+    $secmain    = /libsecmain\.so/
+    $ijiami_dat = /assets\/ijiami\.(dat|ajm)/
+  condition:
+    any of them
+}
+
+rule AndroidPackedApp_Naga
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "packer,obfuscation,naga"
+    scope       = "native,assets"
+    description = "Naga packer indicators (libnaga.so or single-letter packed assets under assets/0/)."
+    caveat      = "Heuristic — assets/0/ short-name files are also seen in other vendor packers."
+  strings:
+    $so         = /libnaga\.so/
+    $asset      = /assets\/0\/[a-z]$/
+  condition:
+    any of them
+}
+
+rule AndroidPackedApp_DexProtector
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,dexprotector"
+    scope       = "native"
+    description = "DexProtector wrapper library detected."
+    caveat      = "Licensplus DexProtector is a commercial DEX/ASM protector used by banking apps in many regions."
+  strings:
+    $dp1        = /lib(lt)?dexprotector\.so/
+  condition:
+    any of them
+}
+
+rule AndroidPackedApp_TencentMobileSecKit
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "packer,obfuscation,tencent"
+    scope       = "native"
+    description = "Tencent MobileSecKit / TOS-Protection (newer than classic Legu)."
+    caveat      = "Tencent's modern protection stack — appears in most Tencent-published apps."
+  strings:
+    $msk        = /libmobile_sec_kit\.so/
+    $bugly_n    = /libBugly_Native\.so/
+    $tosprot    = /libtosprotection.*\.so/
+  condition:
+    any of them
+}
+
 rule Accessibility_Service_Abuse_Pattern
 {
   meta:
