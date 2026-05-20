@@ -33,11 +33,16 @@ const imageMime = (path: string): string | null => {
 export const Assets = ({ data }: { data: ApkData }) => {
   const flat = useMemo(() => flattenTree(data.assets.tree), [data]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<string>(
-    flat.find((n) => n.path === "AndroidManifest.xml")?.path ||
-      flat.find((n) => n.kind !== "folder")?.path ||
-      "",
-  );
+  const [selected, setSelected] = useState<string>(() => {
+    // Prefer AndroidManifest.xml — the canonical landing file for any APK.
+    const manifest = flat.find((n) => n.path === "AndroidManifest.xml" && n.kind !== "folder");
+    if (manifest) return manifest.path;
+    // Fall back to the first buffered, previewable file.
+    const buffered = flat.find((n) => n.kind !== "folder" && n.bufferedInPreview);
+    if (buffered) return buffered.path;
+    // Last resort: the first non-folder entry.
+    return flat.find((n) => n.kind !== "folder")?.path || "";
+  });
   const [forceHex, setForceHex] = useState(false);
 
   const visible = flat.filter((n) => {
@@ -53,6 +58,12 @@ export const Assets = ({ data }: { data: ApkData }) => {
   const selectedBytes =
     selectedNode && data.rawFiles ? data.rawFiles[selectedNode.path] : undefined;
 
+  // Reset the hex toggle whenever the selection changes — keeps the default
+  // friendly view (decoded manifest XML, image bitmap, etc.) per file.
+  useEffect(() => {
+    setForceHex(false);
+  }, [selected]);
+
   const toggleFolder = (p: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -64,11 +75,16 @@ export const Assets = ({ data }: { data: ApkData }) => {
 
   const onDownload = () => {
     if (!selectedNode || !selectedBytes) return;
+    // Sanitize the suggested filename: strip directories and any path-
+    // traversal segments so a malicious entry name like "../../poison.txt"
+    // can't suggest writing outside the browser's chosen download dir.
+    const safeName =
+      (selectedNode.path.split("/").pop() || "file").replace(/[^A-Za-z0-9._-]+/g, "_") || "file";
     const blob = new Blob([selectedBytes as BlobPart]);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = selectedNode.p.replace(/\/$/, "") || "file";
+    a.download = safeName;
     document.body.appendChild(a);
     a.click();
     a.remove();

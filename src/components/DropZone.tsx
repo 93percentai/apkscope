@@ -72,11 +72,15 @@ export const DropZone = ({ canClose, onClose, onDone }: DropZoneProps) => {
         }, 250);
       } else if (msg.kind === "error") {
         setErrorMsg(msg.message);
+        worker.terminate();
+        workerRef.current = null;
       }
     };
 
     worker.onerror = (e) => {
       setErrorMsg(e.message || "Worker crashed");
+      worker.terminate();
+      workerRef.current = null;
     };
 
     // Single-file: send the legacy message shape (keeps the worker code path

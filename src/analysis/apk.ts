@@ -20,7 +20,7 @@ import {
   getAttrInt,
   walkElements,
 } from "./axml";
-import { isDexMagic, parseDex, parseDexStrings } from "./dex";
+import { isDexMagic, parseDex } from "./dex";
 import { extractStrings, hexOffset } from "./strings";
 import { buildPermissions } from "./permissions";
 import { fingerprintLibraries } from "./libraries";
@@ -477,8 +477,6 @@ export async function analyzeApk(
       if (f.className && f.name) dexClassesUnion += f.className + "->" + f.name + ":" + f.type + "\n";
     }
   }
-  // Backwards compat: parseDexStrings still exists for callers that only need strings.
-  void parseDexStrings;
 
   /* 4. Native libs */
   onProgress(3, ANALYSIS_STEPS[3]);
@@ -638,7 +636,7 @@ export async function analyzeApk(
   const tree = buildTree(flatPaths);
 
   // Obfuscation detection.
-  const obfuscation = detectObfuscation(allDexStrings, soNames, dexFiles.length, unzipped);
+  const obfuscation = detectObfuscation(allDexStrings, soNames, unzipped);
 
   // If a container surfaced split APKs, reflect them in the splits view.
   if (containerInfo.kind !== "apk" && containerInfo.splitApks.length > 0) {
@@ -1053,7 +1051,6 @@ const PACKERS: PackerSignature[] = [
 function detectObfuscation(
   dexStrings: string[],
   soNames: string[],
-  dexCount: number,
   unzipped: Record<string, Uint8Array>,
 ): ApkData["obfuscation"] {
   const indicators: ApkData["obfuscation"]["indicators"] = [];
