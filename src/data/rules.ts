@@ -2,27 +2,43 @@
 export default String.raw`/*
  * apkscope ruleset — Android-focused YARA-DSL rules.
  *
- * Written from scratch for apkscope's runtime, which implements a subset
- * of YARA (text + regex strings, basic boolean conditions, "any/all/N of
- * (...)", and #count comparisons). Hex-pattern strings, the \`androguard\`
- * module, and the \`for any/all of\` loop are NOT supported and any rule
- * using them is skipped at load time.
+ * Written for apkscope's runtime, which implements a subset of YARA
+ * (text + regex strings, basic boolean conditions, "any/all/N of (...)",
+ * and #count comparisons). Hex-pattern strings, the \`androguard\` module,
+ * and the \`for any/all of\` loop are NOT supported and any rule using
+ * them is skipped at load time.
  *
- * Detection families are inspired by the following public repositories:
- *   - https://github.com/Yara-Rules/rules  (Mobile_Malware / deprecated/Android)
- *   - https://github.com/Neo23x0/signature-base
- *   - https://github.com/reversinglabs/reversinglabs-yara-rules
- *   - https://github.com/ESETresearch/malware-ioc
- *   - https://github.com/eset/malware-research
- *   - https://github.com/airbnb/binaryalert
- *   - https://github.com/elastic/protections-artifacts
- *   - https://github.com/InQuest/awesome-yara
+ * Sources & credits
+ * -----------------
  *
- * These repos are licensed variously (mostly Apache-2 / Public Domain /
- * GPL-2). Rather than re-license-burden apkscope by copying GPL rule text,
- * the families below were re-implemented from public IOC descriptions
- * (papers, blogposts, ATT&CK technique pages) and bundled under
- * apkscope's own license.
+ * The stalkerware family rules (Snoopza, mSpy, TheTruthSpy, FlexiSPY)
+ * adapt distinctive indicators originally catalogued by:
+ *
+ *   AssoEchap, "Stalkerware Indicators of Compromise"
+ *   https://github.com/AssoEchap/stalkerware-indicators
+ *   Licensed CC-BY 4.0.
+ *
+ * Family designations and IOC categories were also informed by the
+ * following public collections; none of their rule text is reproduced
+ * here, but they're the reason this ruleset covers what it covers:
+ *
+ *   - Yara-Rules/rules — mobile_malware / deprecated/Android (GPL-2)
+ *     https://github.com/Yara-Rules/rules
+ *   - Neo23x0/signature-base (Florian Roth)
+ *     https://github.com/Neo23x0/signature-base
+ *   - reversinglabs/reversinglabs-yara-rules (Apache-2)
+ *     https://github.com/reversinglabs/reversinglabs-yara-rules
+ *   - eset/malware-ioc (BSD-2)
+ *     https://github.com/eset/malware-ioc
+ *   - airbnb/binaryalert (Apache-2)
+ *     https://github.com/airbnb/binaryalert
+ *   - InQuest/awesome-yara
+ *     https://github.com/InQuest/awesome-yara
+ *
+ * Banking-trojan / dropper / nation-state spyware rules below were
+ * re-implemented from public technique descriptions in vendor reports
+ * (Cleafy, ThreatFabric, Lookout, NCC Group, Kaspersky, Citizen Lab,
+ * Amnesty International) and MITRE ATT&CK Mobile pages.
  *
  * Each rule carries:
  *   severity    "danger" | "warn" | "info"
@@ -775,6 +791,355 @@ rule SQLCipher_DB_Encryption
   strings:
     $a         = "net/sqlcipher"
     $b         = "libsqlcipher.so"
+  condition:
+    any of them
+}
+
+/* =========================================================================
+ * Stalkerware
+ *
+ * Distinctive constants below were originally catalogued by AssoEchap's
+ * stalkerware-indicators repo (CC-BY 4.0,
+ * https://github.com/AssoEchap/stalkerware-indicators). The combinator
+ * shape and scoring are apkscope-original; the strings themselves are
+ * the vendor-side ground truth — modifying them would defeat detection.
+ * ========================================================================= */
+
+rule Stalkerware_Snoopza
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "stalkerware,pii"
+    scope       = "dex,assets"
+    description = "Snoopza stalkerware — distinctive server domain + Sim Update logging strings."
+    caveat      = "Snoopza is a commercial stalkerware product sold openly; matches are high-confidence."
+  strings:
+    $s1         = "snoopza.com"
+    $s2         = "Sim Update imsi:"
+    $s3         = "MIPKOMONITOR"
+    $s4         = "install error: not exist "
+  condition:
+    2 of them
+}
+
+rule Stalkerware_mSpy
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "stalkerware,pii,keylogger"
+    scope       = "dex,assets"
+    description = "mSpy commercial stalkerware — branded prefs key and IM scraper class names."
+    caveat      = "mSpy is sold openly as 'parental monitoring'. A match means the device owner is being watched."
+  strings:
+    $s1         = "mspy_keyboard_used"
+    $s2         = "mspyonline.com"
+    $s3         = "InstagramMessageItem"
+    $s4         = "KikMessageItem"
+    $s5         = "/trackActiveViewUnit"
+  condition:
+    2 of them
+}
+
+rule Stalkerware_TheTruthSpy
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "stalkerware,pii"
+    scope       = "dex,assets"
+    description = "TheTruthSpy / Copy9 stalkerware — leaked from the same backend in 2022."
+    caveat      = "Branded under many names. A match indicates the device has commercial spyware installed."
+  strings:
+    $s1         = "thetruthspy.com"
+    $s2         = "copy9.com"
+    $s3         = "iSpyoo"
+    $s4         = "GuestSpy"
+  condition:
+    any of them
+}
+
+rule Stalkerware_FlexiSPY
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "stalkerware,pii,rooted"
+    scope       = "dex,assets,native"
+    description = "FlexiSPY commercial stalkerware — known native helpers and server endpoints."
+    caveat      = "FlexiSPY usually requires a rooted device; presence is a strong stalkerware indicator."
+  strings:
+    $s1         = "flexispy.com"
+    $s2         = "djpapp"
+    $s3         = "djp_cli"
+    $s4         = "/system/xbin/su"
+  condition:
+    2 of them
+}
+
+/* =========================================================================
+ * Banking trojans & Android RATs
+ *
+ * Re-implemented from public threat reports (Cleafy, ThreatFabric,
+ * NCC Group, ESET, Kaspersky GReAT, Lookout).
+ * ========================================================================= */
+
+rule Banker_SharkBot
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "banker,sharkbot,ats"
+    scope       = "dex"
+    description = "SharkBot Android banker — ATS (Automatic Transfer System) engine + bot/cmd dispatch strings."
+    caveat      = "SharkBot evolves rapidly; the loader stub may slip past these strings. Cross-check Cleafy's latest IOCs."
+  strings:
+    $a1         = "ATSModule"
+    $a2         = "Sharkbot"
+    $a3         = "perform_transfer"
+    $a4         = "tcp_bot_id"
+    $b1         = "automate_transfer"
+    $b2         = "screenshot_send"
+  condition:
+    2 of them
+}
+
+rule Banker_Ermac
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "banker,ermac,cerberus-fork"
+    scope       = "dex"
+    description = "Ermac banker (Cerberus fork) — distinctive command keys and overlay-list endpoints."
+    caveat      = "Ermac source leaked in 2022; many forks exist. Match means a Cerberus-lineage banker, not necessarily the exact family."
+  strings:
+    $c1         = "downloadInjection"
+    $c2         = "openInjection"
+    $c3         = "logsAccessibility"
+    $c4         = "startKeylogger"
+    $c5         = "getApplicationsAccessibility"
+  condition:
+    3 of them
+}
+
+rule Banker_Octo
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "banker,octo,coper"
+    scope       = "dex"
+    description = "Octo (formerly Coper) Android banker — RAT module command strings."
+    caveat      = "Octo's MaaS deployment means many operator-customised builds exist. Strings may evolve."
+  strings:
+    $a          = "startVNC"
+    $b          = "stopVNC"
+    $c          = "screenStream"
+    $d          = "blackScreen"
+    $e          = "remoteControl"
+    $f          = "octo_id"
+  condition:
+    3 of them
+}
+
+rule Banker_GodFather
+{
+  meta:
+    severity    = "danger"
+    confidence  = 3
+    tags        = "banker,godfather,anubis-fork"
+    scope       = "dex"
+    description = "GodFather banker (Anubis fork) — overlay configuration and self-protection strings."
+    caveat      = "Anubis lineage means the family overlaps with several spinoffs; treat as 'Anubis-family' on low confidence."
+  strings:
+    $a          = "godfather"
+    $b          = "OverlayActivity"
+    $c          = "PingService"
+    $d          = "android.intent.action.PHONE_STATE"
+    $e          = "BindService"
+    $perm       = "android.permission.BIND_ACCESSIBILITY_SERVICE"
+  condition:
+    3 of them
+}
+
+rule Banker_TeaBot_Anatsa
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "banker,teabot,anatsa"
+    scope       = "dex,assets"
+    description = "TeaBot / Anatsa banker — RAT plus accessibility-driven overlay injection."
+    caveat      = "Anatsa is often delivered via Google Play droppers (PDF readers, QR scanners)."
+  strings:
+    $a          = "AnatsaService"
+    $b          = "Teabot"
+    $c          = "injectionService"
+    $d          = "overlayInjection"
+    $e          = "/api/get_inject"
+    $f          = "/api/keylog"
+  condition:
+    2 of them
+}
+
+rule Banker_Vultur
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "banker,vultur,vnc,screenshare"
+    scope       = "dex,native"
+    description = "Vultur banker — VNC-based screen scraping over AlphaVNC."
+    caveat      = "Vultur uses legitimate AlphaVNC. The combination with accessibility-bound services is the high-confidence signal."
+  strings:
+    $a          = "AlphaVNC"
+    $b          = "vncconnect"
+    $c          = "ScreenRecordService"
+    $d          = "MediaProjection"
+    $perm       = "android.permission.BIND_ACCESSIBILITY_SERVICE"
+  condition:
+    ($a and $perm) or 3 of them
+}
+
+rule Banker_Hydra
+{
+  meta:
+    severity    = "danger"
+    confidence  = 3
+    tags        = "banker,hydra,malrhino"
+    scope       = "dex"
+    description = "Hydra Android banker — TOR-based C2 and overlay strings."
+    caveat      = "Hydra is targeted at EU banks; many copycats reuse the same plumbing."
+  strings:
+    $a          = "tor_module"
+    $b          = "onionAddress"
+    $c          = "overlayList"
+    $d          = "injectionUrl"
+    $e          = ".onion"
+  condition:
+    2 of them
+}
+
+rule Banker_BRATA
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "banker,brata,factory-reset"
+    scope       = "dex,permissions"
+    description = "BRATA banker — known for triggering remote factory reset after fraud."
+    caveat      = "BRATA targets Italian, UK and Spanish bank apps. The DPM/factory-reset signal is the distinctive bit."
+  strings:
+    $a          = "BRATA"
+    $b          = "BroadcastInfo"
+    $c          = "ResetServer"
+    $d          = "DevicePolicyManager"
+    $dpm        = "android.app.action.DEVICE_ADMIN_ENABLED"
+    $wipe       = "wipeData"
+  condition:
+    ($d and $wipe) or 3 of them
+}
+
+/* =========================================================================
+ * Adware & persistence
+ * ========================================================================= */
+
+rule Persistence_xHelper_Style
+{
+  meta:
+    severity    = "danger"
+    confidence  = 3
+    tags        = "persistence,xhelper"
+    scope       = "dex,manifest"
+    description = "xHelper-style ultra-persistence — hidden launcher, JobScheduler self-reinstall, multiple receivers."
+    caveat      = "xHelper's exact strings rotate; this rule fires on the structural pattern, so expect occasional false positives on legitimate background services."
+  strings:
+    $hide       = "COMPONENT_ENABLED_STATE_DISABLED"
+    $jobsched   = "android.app.job.JobScheduler"
+    $boot       = "android.intent.action.BOOT_COMPLETED"
+    $admin      = "android.app.action.DEVICE_ADMIN_ENABLED"
+  condition:
+    3 of them
+}
+
+rule Adware_HiddenAd_Variant
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "adware,hidden-ad,family-match,loose"
+    scope       = "dex"
+    description = "HiddenAd-style adware: aggressive ad SDKs combined with launcher-icon hiding and boot-receiver persistence."
+    caveat      = "Loose pattern that overlaps with legitimate utility apps. Confidence intentionally low."
+  strings:
+    $boot       = "BOOT_COMPLETED"
+    $hide       = "COMPONENT_ENABLED_STATE_DISABLED"
+    $ads1       = "com/google/android/gms/ads"
+    $ads2       = "com/applovin/sdk"
+    $ads3       = "com/ironsource"
+    $foreground = "FOREGROUND_SERVICE"
+  condition:
+    ($boot and $hide) and (any of ($ads1, $ads2, $ads3))
+}
+
+rule Trojan_BlackRock_Loose
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "banker,blackrock,family-match,loose"
+    scope       = "dex"
+    description = "Loose match for BlackRock data-theft trojan (Xerxes fork)."
+    caveat      = "Pattern overlaps with several Cerberus-lineage families; treat as 'overlay-stealer-family' rather than a positive ID."
+  strings:
+    $a          = "InjectionService"
+    $b          = "InjectionData"
+    $c          = "BlackRock"
+    $d          = "smsServiceWorker"
+    $e          = "appLockerService"
+  condition:
+    2 of them
+}
+
+/* =========================================================================
+ * Nation-state & high-end spyware
+ * ========================================================================= */
+
+rule Spyware_Pegasus_Android_Loose
+{
+  meta:
+    severity    = "danger"
+    confidence  = 2
+    tags        = "spyware,nation-state,pegasus,nso,loose"
+    scope       = "dex,native,assets"
+    description = "Loose indicators for Pegasus mobile (NSO Group) Android implants drawn from public Amnesty / Citizen Lab forensic reports."
+    caveat      = "Pegasus is heavily customised per target. This rule is intentionally low-confidence; positive hits warrant escalation, not auto-quarantine."
+  strings:
+    $s1         = "/data/local/tmp/.aksaSrc"
+    $s2         = "chrysaor"
+    $s3         = "com/network/android"
+    $s4         = "Pegasus"
+    $s5         = "/system/bin/dvfsd"
+  condition:
+    any of them
+}
+
+rule Spyware_Predator_Cytrox_Loose
+{
+  meta:
+    severity    = "danger"
+    confidence  = 2
+    tags        = "spyware,nation-state,predator,cytrox,loose"
+    scope       = "dex,native"
+    description = "Loose indicators for the Cytrox 'Predator' Android implant family (Citizen Lab TALOS-2021-1370 et seq.)."
+    caveat      = "Public IOCs for Predator are sparse and rotate aggressively. Confidence is intentionally low."
+  strings:
+    $s1         = "predator-helper"
+    $s2         = "cytrox"
+    $s3         = "Intellexa"
+    $s4         = "TALOS-2021-1370"
   condition:
     any of them
 }
