@@ -1140,16 +1140,15 @@ rule Banker_BRATA
     tags        = "banker,brata,factory-reset"
     scope       = "dex,permissions"
     description = "BRATA banker — known for triggering remote factory reset after fraud."
-    caveat      = "BRATA targets Italian, UK and Spanish bank apps. The DPM/factory-reset signal is the distinctive bit."
+    caveat      = "BRATA targets Italian, UK and Spanish bank apps. Requires the literal 'BRATA' string so the rule does not light up on every app that uses DevicePolicyManager.wipeData (which is a legitimate MDM API)."
   strings:
-    $a          = "BRATA"
-    $b          = "BroadcastInfo"
-    $c          = "ResetServer"
-    $d          = "DevicePolicyManager"
-    $dpm        = "android.app.action.DEVICE_ADMIN_ENABLED"
+    $brata      = "BRATA"
+    $bi         = "BroadcastInfo"
+    $rs         = "ResetServer"
+    $dpm        = "DevicePolicyManager"
     $wipe       = "wipeData"
   condition:
-    ($d and $wipe) or 3 of them
+    $brata and 2 of ($bi, $rs, $dpm, $wipe)
 }
 
 /* =========================================================================
@@ -1394,21 +1393,20 @@ rule ATTACK_T1404_Root_Exploit_Toolkit
     severity    = "danger"
     confidence  = 4
     tags        = "privilege-escalation,root-exploit"
-    scope       = "dex,assets,native"
+    scope       = "assets,native"
     attack      = "T1404"
     tactic      = "Privilege Escalation"
-    description = "Bundles a known root-exploit toolkit (KingRoot / Towelroot / Dirty Cow / etc.)."
-    caveat      = "Legitimate one-click rooting apps embed these; a non-rooter app with the same payload is highly suspect."
+    description = "Bundles a known root-exploit toolkit as a native library or asset payload (KingRoot / Towelroot / Dirty Cow / etc.)."
+    caveat      = "Legitimate one-click rooting apps embed these. The rule is scoped to native + assets only — root-detection denylists in DEX (e.g. 'com.kingroot.kinguser' in a string blocklist used by banking apps) are intentionally excluded so legitimate root-checkers don't trigger this rule."
   strings:
-    $kingroot   = "kingroot"
-    $towelroot  = "towelroot"
-    $dirtycow   = "dirtycow"
-    $dirty_cow  = "dirty_cow"
-    $sumgr      = "supersu"
-    $magisk     = "Magisk"
-    $cve        = /CVE-201[3-9]-\d{4,5}/
+    $kingroot   = /libkingroot.*\.so|kingroot.*\.dat/
+    $towelroot  = /libtowelroot.*\.so|towelroot.*\.dat/
+    $dirtycow   = /(lib)?dirty[_-]?cow.*\.(so|dat|bin)/
+    $framaroot  = /libframaroot.*\.so/
+    $vroot      = /libvroot.*\.so|vroot.*\.dat/
+    $kingoroot  = /libkingo.*\.so/
   condition:
-    any of ($kingroot, $towelroot, $dirtycow, $dirty_cow) or ($cve and ($sumgr or $magisk))
+    any of them
 }
 
 /* ---- TA0030 Defense Evasion ---- */
@@ -1787,17 +1785,17 @@ rule ATTACK_T1471_Ransomware_File_Encryption
     $cipher and ($aes or $ext1 or $ext2) and ($walk or $rename) and any of ($note1, $note2, $note3, $note4, $note5, $note6)
 }
 
-rule ATTACK_T1582_Premium_SMS_Send
+rule ATTACK_T1582_Programmatic_SMS_Send
 {
   meta:
-    severity    = "danger"
-    confidence  = 4
-    tags        = "impact,sms,billing-fraud"
+    severity    = "warn"
+    confidence  = 3
+    tags        = "impact,sms"
     scope       = "dex,permissions"
     attack      = "T1582"
     tactic      = "Impact"
-    description = "Sends SMS programmatically via SmsManager.sendTextMessage — premium-SMS / WAP-billing fraud vector."
-    caveat      = "OTP fallbacks, two-factor helpers, account-verification apps legitimately send SMS. Combined with hidden activity / no UI for sending, becomes fraud."
+    description = "App declares SEND_SMS and calls SmsManager.sendTextMessage programmatically — capability for premium-SMS / WAP-billing fraud."
+    caveat      = "Messengers (WhatsApp, Signal, Telegram), OTP fallbacks, banking 2FA helpers and dual-SIM utilities all legitimately do this. Severity is intentionally 'warn' rather than 'danger' to reflect how often the capability is used legitimately. Combined with hidden activity / no UI for sending and short-code patterns, it becomes fraud."
   strings:
     $api        = "sendTextMessage"
     $api2       = "SmsManager"
