@@ -66,6 +66,8 @@ export function runYara(t: ScanTarget): YaraMatch[] {
       tags: rule.tags,
       evidence: lines.join("\n"),
       caveat: rule.caveat,
+      attack: rule.attack,
+      tactic: rule.tactic,
     });
   }
   return out;

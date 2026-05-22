@@ -151,6 +151,10 @@ export interface YaraMatch {
   tags: string[];
   evidence: string;
   caveat: string;
+  /** MITRE ATT&CK technique ID, e.g. "T1626.001". */
+  attack?: string;
+  /** MITRE ATT&CK tactic name, e.g. "Privilege Escalation". */
+  tactic?: string;
 }
 
 export interface ErrorEntry {

@@ -62,6 +62,10 @@ export interface ParsedRule {
   caveat: string;
   tags: string[];
   scope: ("manifest" | "dex" | "native" | "assets" | "permissions" | "any")[];
+  /** Optional MITRE ATT&CK technique ID (e.g. "T1626.001"). */
+  attack?: string;
+  /** Optional MITRE ATT&CK tactic name (e.g. "Privilege Escalation"). */
+  tactic?: string;
 }
 
 export class YaraParseError extends Error {
@@ -323,6 +327,9 @@ function parseRule(p: Parser): ParsedRule {
     .filter(Boolean)
     .filter((s) => ["manifest", "dex", "native", "assets", "permissions", "any"].includes(s)) as ParsedRule["scope"];
 
+  const attack = typeof meta.attack === "string" ? meta.attack : undefined;
+  const tactic = typeof meta.tactic === "string" ? meta.tactic : undefined;
+
   return {
     name,
     ruleTags,
@@ -335,6 +342,8 @@ function parseRule(p: Parser): ParsedRule {
     caveat,
     tags: tags.length ? tags : ruleTags,
     scope: scope.length ? scope : ["any"],
+    attack,
+    tactic,
   };
 }
 

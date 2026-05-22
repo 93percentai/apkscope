@@ -57,6 +57,8 @@ rule AndroidPackedApp_Jiagu
   meta:
     severity    = "danger"
     confidence  = 5
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation"
     scope       = "dex,native"
     description = "Bangcle/Jiagu packer entry-point and native stub library detected."
@@ -74,6 +76,8 @@ rule AndroidPackedApp_TencentLegu
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,tencent"
     scope       = "native,dex"
     description = "Tencent Legu / Bugly packer stub detected."
@@ -91,6 +95,8 @@ rule AndroidPackedApp_Qihoo360
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation"
     scope       = "native,dex"
     description = "Qihoo 360 (Jiagubao) packer artifacts found."
@@ -108,6 +114,8 @@ rule AndroidPackedApp_BangcleSecneo
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,bangcle"
     scope       = "native,assets"
     description = "Bangcle Secneo packer artifacts (libsecexe / libsecmain / libDexHelper / secdataNN.jar)."
@@ -126,6 +134,8 @@ rule AndroidPackedApp_AlibabaMobileGuard
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,alibaba"
     scope       = "native,dex,assets"
     description = "Alibaba Mobile Guard / Taobao Security Guard packer (libsgmain / libsgsecuritybody / libmobisec / aliprotect)."
@@ -146,6 +156,8 @@ rule AndroidPackedApp_NetEaseYidun
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,netease,yidun"
     scope       = "native,dex"
     description = "NetEase Yidun (易盾) packer / DRM artifacts."
@@ -166,6 +178,8 @@ rule AndroidPackedApp_Ijiami
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,ijiami"
     scope       = "native,assets"
     description = "Ijiami (爱加密) packer artifacts (libexec / libexecmain / ijiami.dat)."
@@ -184,6 +198,8 @@ rule AndroidPackedApp_Naga
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,naga"
     scope       = "native,assets"
     description = "Naga packer indicators (libnaga.so or single-letter packed assets under assets/0/)."
@@ -200,6 +216,8 @@ rule AndroidPackedApp_DexProtector
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,dexprotector"
     scope       = "native"
     description = "DexProtector wrapper library detected."
@@ -215,6 +233,8 @@ rule AndroidPackedApp_TencentMobileSecKit
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1406.002"
+    tactic      = "Defense Evasion"
     tags        = "packer,obfuscation,tencent"
     scope       = "native"
     description = "Tencent MobileSecKit / TOS-Protection (newer than classic Legu)."
@@ -232,6 +252,8 @@ rule Accessibility_Service_Abuse_Pattern
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1626.001"
+    tactic      = "Privilege Escalation"
     tags        = "accessibility,rat-pattern"
     scope       = "dex,manifest"
     description = "AccessibilityService implementation reads window content and dispatches gestures programmatically."
@@ -250,6 +272,8 @@ rule Request_Install_Packages_Dropper
   meta:
     severity    = "danger"
     confidence  = 5
+    attack      = "T1577"
+    tactic      = "Defense Evasion"
     tags        = "dropper"
     scope       = "manifest,dex,permissions"
     description = "App requests permission to install other APKs and contains code calling PackageInstaller."
@@ -267,6 +291,8 @@ rule Dynamic_Code_Loading
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1407"
+    tactic      = "Defense Evasion"
     tags        = "dex-loading,runtime"
     scope       = "dex,assets"
     description = "Uses DexClassLoader or PathClassLoader to load code from app private storage or assets."
@@ -285,6 +311,8 @@ rule Reflection_Heavy
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1406"
+    tactic      = "Defense Evasion"
     tags        = "reflection"
     scope       = "dex"
     description = "Heavy use of java.lang.reflect to invoke methods by name — typical of obfuscated or packed code."
@@ -302,6 +330,8 @@ rule Anti_Debug_Anti_Emulator
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1633.001"
+    tactic      = "Defense Evasion"
     tags        = "anti-analysis"
     scope       = "dex,native"
     description = "Checks for emulator artifacts (Build.FINGERPRINT, qemu props) and debugger attach."
@@ -321,6 +351,8 @@ rule Overlay_Window_Pattern
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "overlay,abuse-vector"
     scope       = "dex,permissions"
     description = "Draws SYSTEM_ALERT_WINDOW overlays on top of other apps."
@@ -339,6 +371,8 @@ rule Base64_String_Obfuscation
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1406.001"
+    tactic      = "Defense Evasion"
     tags        = "strings,obfuscation"
     scope       = "dex,assets"
     description = "Heavy use of Base64-encoded strings, often decrypted at runtime via a small helper."
@@ -359,6 +393,8 @@ rule Hardcoded_HTTPS_URL_Heuristic
   meta:
     severity    = "info"
     confidence  = 2
+    attack      = "T1437.001"
+    tactic      = "Command and Control"
     tags        = "c2,heuristic"
     scope      = "dex,assets,native"
     description = "Embedded HTTP(S) URLs found across dex/assets/native libraries."
@@ -374,6 +410,8 @@ rule Cleartext_HTTP_Traffic_Allowed
   meta:
     severity    = "warn"
     confidence  = 5
+    attack      = "T1437.001"
+    tactic      = "Command and Control"
     tags        = "network,cleartext"
     scope       = "manifest"
     description = "App opts in to plaintext HTTP traffic via usesCleartextTraffic or network_security_config."
@@ -390,6 +428,8 @@ rule Firebase_Config_Embedded
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1437.001"
+    tactic      = "Command and Control"
     tags        = "firebase,telemetry"
     scope       = "assets,dex"
     description = "Firebase configuration values present in the package."
@@ -407,6 +447,8 @@ rule SafetyNet_Attestation_Deprecated_Api
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1633"
+    tactic      = "Defense Evasion"
     tags        = "integrity,deprecated"
     scope       = "dex"
     description = "Calls deprecated SafetyNet attestation API, not Play Integrity."
@@ -423,6 +465,8 @@ rule Play_Integrity_Api
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1633"
+    tactic      = "Defense Evasion"
     tags        = "integrity"
     scope       = "dex"
     description = "Uses the modern Play Integrity API."
@@ -439,6 +483,8 @@ rule Root_Detection
   meta:
     severity    = "info"
     confidence  = 4
+    attack      = "T1633"
+    tactic      = "Defense Evasion"
     tags        = "anti-tamper,root"
     scope       = "dex,native"
     description = "Checks for `su` binary or Magisk/SuperSU artifacts to detect rooted devices."
@@ -458,6 +504,8 @@ rule Frida_Detection_Or_Hooking
   meta:
     severity    = "info"
     confidence  = 4
+    attack      = "T1633"
+    tactic      = "Defense Evasion"
     tags        = "anti-tamper,frida"
     scope       = "native,dex"
     description = "Strings related to Frida, Xposed, or runtime hooking frameworks."
@@ -477,6 +525,8 @@ rule WebView_JavaScriptInterface
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1623"
+    tactic      = "Execution"
     tags        = "webview,js-bridge"
     scope       = "dex"
     description = "Exposes a Java-side WebView bridge via addJavascriptInterface — historic source of RCE on pre-17 SDKs."
@@ -493,6 +543,8 @@ rule Background_Location
   meta:
     severity    = "warn"
     confidence  = 5
+    attack      = "T1430"
+    tactic      = "Discovery"
     tags        = "pii,location"
     scope       = "permissions"
     description = "Requests background location — strict Play Console review category."
@@ -508,6 +560,8 @@ rule Device_Admin_Receiver
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1626.001"
+    tactic      = "Privilege Escalation"
     tags        = "device-admin"
     scope       = "manifest,dex"
     description = "Declares a DeviceAdminReceiver — historically abused by lockers and wipers."
@@ -525,6 +579,8 @@ rule Notification_Listener_Service
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1517"
+    tactic      = "Collection"
     tags        = "pii,notifications"
     scope       = "manifest,dex"
     description = "Implements NotificationListenerService — sees every notification on the device."
@@ -541,6 +597,8 @@ rule SMS_Interception_Pattern
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1636.004"
+    tactic      = "Collection"
     tags        = "pii,sms,abuse-vector"
     scope       = "manifest,dex,permissions"
     description = "Reads/intercepts SMS via permissions plus SmsMessage / getMessageBody."
@@ -560,6 +618,8 @@ rule Call_Forwarding_USSD
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1616"
+    tactic      = "Impact"
     tags        = "ussd,telephony"
     scope       = "dex"
     description = "Programmatically dials USSD/MMI codes (call-forwarding, IMEI, balance)."
@@ -577,6 +637,8 @@ rule Hardcoded_Telegram_Bot_Token
   meta:
     severity    = "danger"
     confidence  = 5
+    attack      = "T1646"
+    tactic      = "Exfiltration"
     tags        = "c2,exfil"
     scope       = "dex,assets,native"
     description = "Telegram Bot API token + chat ID exfil pattern — common in spyware stalkers."
@@ -594,6 +656,8 @@ rule Hardcoded_Pastebin_C2
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1481.001"
+    tactic      = "Command and Control"
     tags        = "c2,heuristic"
     scope       = "dex,assets,native"
     description = "Uses pastebin / paste.ee / hastebin URLs — common for stage-2 download configs."
@@ -612,6 +676,8 @@ rule Crypto_Wallet_Address_Patterns
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1414"
+    tactic      = "Credential Access"
     tags        = "crypto,clipper"
     scope       = "dex,assets"
     description = "A small number of plausible crypto wallet addresses found alongside clipboard-write code — typical of clipboard hijackers (clippers)."
@@ -630,6 +696,8 @@ rule Cerberus_Banker_Loose
   meta:
     severity    = "warn"
     confidence  = 2
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,family-match,loose"
     scope       = "dex,permissions"
     description = "Loose heuristic match for Cerberus-style banking trojans (overlay + SMS interception + accessibility)."
@@ -649,6 +717,8 @@ rule Anubis_Banker_Loose
   meta:
     severity    = "warn"
     confidence  = 2
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,family-match,loose"
     scope       = "dex"
     description = "Loose match for Anubis banker traits: AES-encrypted C2 config + overlay + accessibility."
@@ -667,6 +737,8 @@ rule FluBot_String_Indicator
   meta:
     severity    = "warn"
     confidence  = 2
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,flubot,loose"
     scope       = "dex"
     description = "String fragments historically seen in FluBot/Cabassous samples."
@@ -685,6 +757,8 @@ rule Joker_Subscription_Fraud_Hint
   meta:
     severity    = "warn"
     confidence  = 2
+    attack      = "T1582"
+    tactic      = "Impact"
     tags        = "joker,billing-fraud,loose"
     scope       = "dex"
     description = "Strings associated with Joker-family premium-SMS / subscription fraud."
@@ -703,6 +777,8 @@ rule Hidden_App_Icon
   meta:
     severity    = "warn"
     confidence  = 4
+    attack      = "T1628.001"
+    tactic      = "Defense Evasion"
     tags        = "stealth,launcher"
     scope       = "dex"
     description = "Disables the launcher icon at runtime via PackageManager.setComponentEnabledSetting."
@@ -720,6 +796,8 @@ rule Foreground_Service_Type_Special_Use
   meta:
     severity    = "info"
     confidence  = 4
+    attack      = "T1541"
+    tactic      = "Persistence"
     tags        = "foreground-service,android-14"
     scope       = "manifest"
     description = "Declares a special-use foreground service — requires Play Console justification."
@@ -736,6 +814,8 @@ rule Ad_SDK_AppLovin
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1437.001"
+    tactic      = "Command and Control"
     tags        = "ads,sdk"
     scope       = "dex"
     description = "Detects the AppLovin MAX ad SDK."
@@ -752,6 +832,8 @@ rule Ad_SDK_Vungle
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1437.001"
+    tactic      = "Command and Control"
     tags        = "ads,sdk"
     scope       = "dex"
     description = "Detects the Vungle/Liftoff ad SDK."
@@ -768,6 +850,8 @@ rule Native_Crypto_OpenSSL_Old
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1521"
+    tactic      = "Command and Control"
     tags        = "crypto,native,cve-prone"
     scope       = "native"
     description = "Native string matches an old OpenSSL build (1.0.x) — multiple unpatched CVEs."
@@ -783,6 +867,8 @@ rule SQLCipher_DB_Encryption
   meta:
     severity    = "info"
     confidence  = 5
+    attack      = "T1521.001"
+    tactic      = "Command and Control"
     tags        = "storage,encryption"
     scope       = "dex,native"
     description = "Uses SQLCipher to encrypt local SQLite databases."
@@ -809,6 +895,8 @@ rule Stalkerware_Snoopza
   meta:
     severity    = "danger"
     confidence  = 5
+    attack      = "T1636"
+    tactic      = "Collection"
     tags        = "stalkerware,pii"
     scope       = "dex,assets"
     description = "Snoopza stalkerware — distinctive server domain + Sim Update logging strings."
@@ -827,6 +915,8 @@ rule Stalkerware_mSpy
   meta:
     severity    = "danger"
     confidence  = 5
+    attack      = "T1417.001"
+    tactic      = "Credential Access"
     tags        = "stalkerware,pii,keylogger"
     scope       = "dex,assets"
     description = "mSpy commercial stalkerware — branded prefs key and IM scraper class names."
@@ -846,6 +936,8 @@ rule Stalkerware_TheTruthSpy
   meta:
     severity    = "danger"
     confidence  = 5
+    attack      = "T1636"
+    tactic      = "Collection"
     tags        = "stalkerware,pii"
     scope       = "dex,assets"
     description = "TheTruthSpy / Copy9 stalkerware — leaked from the same backend in 2022."
@@ -864,6 +956,8 @@ rule Stalkerware_FlexiSPY
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1404"
+    tactic      = "Privilege Escalation"
     tags        = "stalkerware,pii,rooted"
     scope       = "dex,assets,native"
     description = "FlexiSPY commercial stalkerware — known native helpers and server endpoints."
@@ -889,6 +983,8 @@ rule Banker_SharkBot
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,sharkbot,ats"
     scope       = "dex"
     description = "SharkBot Android banker — ATS (Automatic Transfer System) engine + bot/cmd dispatch strings."
@@ -909,6 +1005,8 @@ rule Banker_Ermac
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,ermac,cerberus-fork"
     scope       = "dex"
     description = "Ermac banker (Cerberus fork) — distinctive command keys and overlay-list endpoints."
@@ -928,6 +1026,8 @@ rule Banker_Octo
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1513"
+    tactic      = "Collection"
     tags        = "banker,octo,coper"
     scope       = "dex"
     description = "Octo (formerly Coper) Android banker — RAT module command strings."
@@ -948,6 +1048,8 @@ rule Banker_GodFather
   meta:
     severity    = "danger"
     confidence  = 3
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,godfather,anubis-fork"
     scope       = "dex"
     description = "GodFather banker (Anubis fork) — overlay configuration and self-protection strings."
@@ -968,6 +1070,8 @@ rule Banker_TeaBot_Anatsa
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,teabot,anatsa"
     scope       = "dex,assets"
     description = "TeaBot / Anatsa banker — RAT plus accessibility-driven overlay injection."
@@ -988,6 +1092,8 @@ rule Banker_Vultur
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1513"
+    tactic      = "Collection"
     tags        = "banker,vultur,vnc,screenshare"
     scope       = "dex,native"
     description = "Vultur banker — VNC-based screen scraping over AlphaVNC."
@@ -1007,6 +1113,8 @@ rule Banker_Hydra
   meta:
     severity    = "danger"
     confidence  = 3
+    attack      = "T1572"
+    tactic      = "Command and Control"
     tags        = "banker,hydra,malrhino"
     scope       = "dex"
     description = "Hydra Android banker — TOR-based C2 and overlay strings."
@@ -1026,6 +1134,8 @@ rule Banker_BRATA
   meta:
     severity    = "danger"
     confidence  = 4
+    attack      = "T1641"
+    tactic      = "Impact"
     tags        = "banker,brata,factory-reset"
     scope       = "dex,permissions"
     description = "BRATA banker — known for triggering remote factory reset after fraud."
@@ -1050,6 +1160,8 @@ rule Persistence_xHelper_Style
   meta:
     severity    = "danger"
     confidence  = 3
+    attack      = "T1624"
+    tactic      = "Persistence"
     tags        = "persistence,xhelper"
     scope       = "dex,manifest"
     description = "xHelper-style ultra-persistence — hidden launcher, JobScheduler self-reinstall, multiple receivers."
@@ -1068,6 +1180,8 @@ rule Adware_HiddenAd_Variant
   meta:
     severity    = "warn"
     confidence  = 3
+    attack      = "T1628.001"
+    tactic      = "Defense Evasion"
     tags        = "adware,hidden-ad,family-match,loose"
     scope       = "dex"
     description = "HiddenAd-style adware: aggressive ad SDKs combined with launcher-icon hiding and boot-receiver persistence."
@@ -1088,6 +1202,8 @@ rule Trojan_BlackRock_Loose
   meta:
     severity    = "warn"
     confidence  = 2
+    attack      = "T1417.002"
+    tactic      = "Credential Access"
     tags        = "banker,blackrock,family-match,loose"
     scope       = "dex"
     description = "Loose match for BlackRock data-theft trojan (Xerxes fork)."
@@ -1111,6 +1227,8 @@ rule Spyware_Pegasus_Android_Loose
   meta:
     severity    = "danger"
     confidence  = 2
+    attack      = "T1456"
+    tactic      = "Initial Access"
     tags        = "spyware,nation-state,pegasus,nso,loose"
     scope       = "dex,native,assets"
     description = "Loose indicators for Pegasus mobile (NSO Group) Android implants drawn from public Amnesty / Citizen Lab forensic reports."
@@ -1130,6 +1248,8 @@ rule Spyware_Predator_Cytrox_Loose
   meta:
     severity    = "danger"
     confidence  = 2
+    attack      = "T1456"
+    tactic      = "Initial Access"
     tags        = "spyware,nation-state,predator,cytrox,loose"
     scope       = "dex,native"
     description = "Loose indicators for the Cytrox 'Predator' Android implant family (Citizen Lab TALOS-2021-1370 et seq.)."
@@ -1141,4 +1261,605 @@ rule Spyware_Predator_Cytrox_Loose
     $s4         = "TALOS-2021-1370"
   condition:
     any of them
+}
+
+/* =========================================================================
+ * MITRE ATT&CK Mobile — per-tactic coverage
+ *
+ * Rules in this block are each tagged with their primary ATT&CK Mobile
+ * technique ID (`attack`) and tactic name (`tactic`). The runtime
+ * exposes both fields on each YaraMatch; the UI renders the technique
+ * as a hyperlink to attack.mitre.org.
+ *
+ * Coverage targets the techniques that have statically-detectable
+ * indicators in dex / native / manifest / asset strings. Techniques
+ * with no static signature (e.g. T1474 Supply Chain Compromise,
+ * T1455 Exploit via Radio Interfaces) are intentionally not modeled
+ * — see README for the un-detectable list.
+ *
+ * Reference: https://attack.mitre.org/matrices/mobile/
+ * ========================================================================= */
+
+/* ---- TA0027 Initial Access ---- */
+
+rule ATTACK_T1655_Masquerade_System_App
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "masquerade,initial-access"
+    scope       = "manifest,assets"
+    attack      = "T1655"
+    tactic      = "Defense Evasion"
+    description = "App label or icon resource mimics a stock Android system component (Settings, System Update, Play Services)."
+    caveat      = "Some launchers and skin packs legitimately mimic system labels. Combine with unusual permissions for higher confidence."
+  strings:
+    $a          = "android:label=\"System Update\""
+    $b          = "android:label=\"Android System\""
+    $c          = "android:label=\"Google Play Services\""
+    $d          = "android:label=\"Settings\""
+    $e          = "ic_launcher_system"
+  condition:
+    any of them
+}
+
+/* ---- TA0041 Execution ---- */
+
+rule ATTACK_T1623_Runtime_Exec_Shell
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "execution,command-shell"
+    scope       = "dex,native"
+    attack      = "T1623.001"
+    tactic      = "Execution"
+    description = "Calls java.lang.Runtime.exec() or ProcessBuilder to spawn /system/bin/sh or other binaries."
+    caveat      = "Some legitimate maintenance / debugging apps use Runtime.exec. Combined with su detection it's highly suspicious."
+  strings:
+    $a          = "java/lang/Runtime"
+    $b          = "ProcessBuilder"
+    $c          = "/system/bin/sh"
+    $d          = "exec("
+  condition:
+    ($a or $b) and ($c or $d)
+}
+
+rule ATTACK_T1623_Native_Code_Load
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "execution,native-load"
+    scope       = "dex"
+    attack      = "T1623"
+    tactic      = "Execution"
+    description = "Calls System.loadLibrary or System.load — common across packed / native-extended apps."
+    caveat      = "Most non-trivial Android apps load at least one native library. Informational only unless paired with other signals."
+  strings:
+    $a          = "Ljava/lang/System;->loadLibrary"
+    $b          = "Ljava/lang/System;->load"
+  condition:
+    any of them
+}
+
+/* ---- TA0028 Persistence ---- */
+
+rule ATTACK_T1624_Boot_Triggered_Receiver
+{
+  meta:
+    severity    = "warn"
+    confidence  = 5
+    tags        = "persistence,boot,event-triggered"
+    scope       = "manifest"
+    attack      = "T1624"
+    tactic      = "Persistence"
+    description = "Receiver bound to BOOT_COMPLETED, LOCKED_BOOT_COMPLETED, USER_PRESENT, or MY_PACKAGE_REPLACED — restarts after reboot / unlock / upgrade."
+    caveat      = "Standard for alarm clocks, music players, sync apps. Combined with overlay/accessibility, becomes higher risk."
+  strings:
+    $a          = "android.intent.action.BOOT_COMPLETED"
+    $b          = "android.intent.action.LOCKED_BOOT_COMPLETED"
+    $c          = "android.intent.action.USER_PRESENT"
+    $d          = "android.intent.action.MY_PACKAGE_REPLACED"
+    $e          = "android.intent.action.PACKAGE_REPLACED"
+  condition:
+    any of them
+}
+
+rule ATTACK_T1541_Foreground_Persistence
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "persistence,foreground-service"
+    scope       = "dex"
+    attack      = "T1541"
+    tactic      = "Persistence"
+    description = "Promotes a service to the foreground with a sticky notification to survive low-memory kills."
+    caveat      = "Standard pattern for music, navigation, fitness, sync. Informational on its own."
+  strings:
+    $a          = "startForeground"
+    $b          = "START_STICKY"
+    $c          = "FOREGROUND_SERVICE_TYPE"
+  condition:
+    2 of them
+}
+
+/* ---- TA0029 Privilege Escalation ---- */
+
+rule ATTACK_T1404_Root_Exploit_Toolkit
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "privilege-escalation,root-exploit"
+    scope       = "dex,assets,native"
+    attack      = "T1404"
+    tactic      = "Privilege Escalation"
+    description = "Bundles a known root-exploit toolkit (KingRoot / Towelroot / Dirty Cow / etc.)."
+    caveat      = "Legitimate one-click rooting apps embed these; a non-rooter app with the same payload is highly suspect."
+  strings:
+    $kingroot   = "kingroot"
+    $towelroot  = "towelroot"
+    $dirtycow   = "dirtycow"
+    $dirty_cow  = "dirty_cow"
+    $sumgr      = "supersu"
+    $magisk     = "Magisk"
+    $cve        = /CVE-201[3-9]-\d{4,5}/
+  condition:
+    any of ($kingroot, $towelroot, $dirtycow, $dirty_cow) or ($cve and ($sumgr or $magisk))
+}
+
+/* ---- TA0030 Defense Evasion ---- */
+
+rule ATTACK_T1629_Prevent_Uninstall_DPM
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "defense-evasion,anti-uninstall,device-admin"
+    scope       = "dex,manifest"
+    attack      = "T1629.001"
+    tactic      = "Defense Evasion"
+    description = "Uses DeviceAdminReceiver + DPM to prevent the user from uninstalling the app."
+    caveat      = "MDM / parental-control / enterprise apps legitimately do this."
+  strings:
+    $dpm        = "DevicePolicyManager"
+    $admin      = "DeviceAdminReceiver"
+    $lock       = "lockNow"
+    $reset      = "resetPassword"
+  condition:
+    $dpm and $admin and ($lock or $reset)
+}
+
+rule ATTACK_T1633_System_Checks_Sandbox
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "defense-evasion,sandbox-evasion"
+    scope       = "dex,native"
+    attack      = "T1633.001"
+    tactic      = "Defense Evasion"
+    description = "Probes Android Build identifiers commonly used to detect emulators / sandbox environments."
+    caveat      = "Used by DRM, anti-cheat, and banking apps to refuse running in emulators. Not a malware signal alone."
+  strings:
+    $a          = "Build.FINGERPRINT"
+    $b          = "Build.MODEL"
+    $c          = "Build.HARDWARE"
+    $d          = "google_sdk"
+    $e          = "generic_x86"
+    $f          = "Genymotion"
+    $g          = "BlueStacks"
+  condition:
+    3 of them
+}
+
+/* ---- TA0031 Credential Access ---- */
+
+rule ATTACK_T1414_Clipboard_Data_Read
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "credential-access,clipboard"
+    scope       = "dex"
+    attack      = "T1414"
+    tactic      = "Credential Access"
+    description = "Reads the system clipboard via ClipboardManager.getPrimaryClip."
+    caveat      = "Password managers, paste-bin apps, translators legitimately read the clipboard. Combined with C2 strings it's much more suspicious."
+  strings:
+    $a          = "getPrimaryClip"
+    $b          = "ClipboardManager"
+    $c          = "android/content/ClipData"
+  condition:
+    $a or ($b and $c)
+}
+
+rule ATTACK_T1634_KeyStore_Access
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "credential-access,keystore"
+    scope       = "dex"
+    attack      = "T1634.001"
+    tactic      = "Credential Access"
+    description = "Reads from the Android Keystore (private keys, certificates, biometric-protected secrets)."
+    caveat      = "All banking, password-manager, and authentication apps use the Keystore. Informational unless the app has no legitimate need."
+  strings:
+    $a          = "AndroidKeyStore"
+    $b          = "KeyStore.getInstance"
+  condition:
+    any of them
+}
+
+rule ATTACK_T1417_Input_Method_Capture
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "credential-access,keylogger,input-capture"
+    scope       = "manifest,dex"
+    attack      = "T1417.001"
+    tactic      = "Credential Access"
+    description = "Declares an InputMethodService — a custom IME has unmediated access to every keystroke the user enters anywhere on the device."
+    caveat      = "Legitimate keyboard apps (Gboard, SwiftKey, etc.) declare this. Any other category of app doing so is a major red flag."
+  strings:
+    $svc        = "android.view.InputMethod"
+    $cls        = "InputMethodService"
+    $bind       = "android.permission.BIND_INPUT_METHOD"
+  condition:
+    2 of them
+}
+
+/* ---- TA0032 Discovery ---- */
+
+rule ATTACK_T1418_Installed_Apps_Enumeration
+{
+  meta:
+    severity    = "warn"
+    confidence  = 5
+    tags        = "discovery,installed-apps"
+    scope       = "dex,permissions"
+    attack      = "T1418"
+    tactic      = "Discovery"
+    description = "Enumerates every installed package via PackageManager.getInstalledPackages — Android 11+ requires QUERY_ALL_PACKAGES for this."
+    caveat      = "Antivirus, app-cleaner, launcher and parental-control apps legitimately enumerate. Combined with C2 strings, suggests target-app inventory for an overlay/banker."
+  strings:
+    $api        = "getInstalledPackages"
+    $api2       = "getInstalledApplications"
+    $perm       = "android.permission.QUERY_ALL_PACKAGES"
+  condition:
+    any of them
+}
+
+rule ATTACK_T1426_System_Info_Fingerprinting
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "discovery,fingerprinting"
+    scope       = "dex"
+    attack      = "T1426"
+    tactic      = "Discovery"
+    description = "Collects multiple device fingerprinting identifiers — IMEI, ANDROID_ID, Build.SERIAL, mac address, etc."
+    caveat      = "Ad SDKs do this routinely. Combined with C2 strings, this becomes a profiling pattern."
+  strings:
+    $imei       = "getDeviceId"
+    $aid        = "ANDROID_ID"
+    $serial     = "Build.SERIAL"
+    $mac        = "getMacAddress"
+    $sub        = "getSubscriberId"
+  condition:
+    3 of them
+}
+
+rule ATTACK_T1424_Process_Discovery
+{
+  meta:
+    severity    = "info"
+    confidence  = 3
+    tags        = "discovery,process"
+    scope       = "dex"
+    attack      = "T1424"
+    tactic      = "Discovery"
+    description = "Enumerates running tasks / processes."
+    caveat      = "Pre-Android 5 method, restricted on modern Android. Some legitimate task-killer / battery apps still query it."
+  strings:
+    $a          = "getRunningTasks"
+    $b          = "getRunningAppProcesses"
+    $c          = "getRecentTasks"
+  condition:
+    any of them
+}
+
+/* ---- TA0035 Collection ---- */
+
+rule ATTACK_T1429_Audio_Capture
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "collection,audio,pii"
+    scope       = "dex,permissions"
+    attack      = "T1429"
+    tactic      = "Collection"
+    description = "Records audio from the microphone via MediaRecorder with AudioSource.MIC."
+    caveat      = "Voice-recording apps, dictation apps, video editors legitimately do this. Background recording without UI is the suspicious form."
+  strings:
+    $api        = "MediaRecorder"
+    $src        = "AudioSource"
+    $perm       = "android.permission.RECORD_AUDIO"
+    $start      = "startRecording"
+  condition:
+    ($api and $src) or ($perm and $start)
+}
+
+rule ATTACK_T1513_Screen_Capture
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "collection,screen-capture"
+    scope       = "dex"
+    attack      = "T1513"
+    tactic      = "Collection"
+    description = "Uses MediaProjection + VirtualDisplay to capture screen contents (covers Vultur, Hydra, BRATA RAT modes)."
+    caveat      = "Screen-mirroring apps (Vysor, scrcpy companions) and meeting apps legitimately use MediaProjection."
+  strings:
+    $a          = "MediaProjection"
+    $b          = "createVirtualDisplay"
+    $c          = "VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+  condition:
+    $a and $b
+}
+
+rule ATTACK_T1512_Video_Capture
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "collection,video,camera,pii"
+    scope       = "dex,permissions"
+    attack      = "T1512"
+    tactic      = "Collection"
+    description = "Programmatically captures still images or video from the device camera."
+    caveat      = "Camera apps, QR scanners, AR apps, video editors all do this legitimately."
+  strings:
+    $api1       = "Camera.takePicture"
+    $api2       = "camera2/CameraDevice"
+    $api3       = "ImageReader"
+    $perm       = "android.permission.CAMERA"
+  condition:
+    $perm and any of ($api1, $api2, $api3)
+}
+
+rule ATTACK_T1636_Calendar_Read
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "collection,pii,calendar"
+    scope       = "dex,permissions"
+    attack      = "T1636.001"
+    tactic      = "Collection"
+    description = "Reads the user's calendar via CalendarContract.Events."
+    caveat      = "Calendar apps, productivity suites, smart assistants. Suspicious if the app has no calendar-facing UI."
+  strings:
+    $uri        = "CalendarContract"
+    $events     = "content://com.android.calendar/events"
+    $perm       = "android.permission.READ_CALENDAR"
+  condition:
+    $perm and any of ($uri, $events)
+}
+
+rule ATTACK_T1636_Contacts_Read
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "collection,pii,contacts"
+    scope       = "dex,permissions"
+    attack      = "T1636.003"
+    tactic      = "Collection"
+    description = "Queries the contacts provider via ContactsContract."
+    caveat      = "Messaging apps, dialers, social apps legitimately read contacts."
+  strings:
+    $api        = "ContactsContract"
+    $uri        = "content://com.android.contacts"
+    $perm       = "android.permission.READ_CONTACTS"
+  condition:
+    $perm and any of ($api, $uri)
+}
+
+rule ATTACK_T1636_Call_Log_Read
+{
+  meta:
+    severity    = "danger"
+    confidence  = 5
+    tags        = "collection,pii,call-log"
+    scope       = "dex,permissions"
+    attack      = "T1636.002"
+    tactic      = "Collection"
+    description = "Reads the call log via CallLog.Calls.CONTENT_URI."
+    caveat      = "Dialer apps and call recorders legitimately access this. Google Play heavily restricts READ_CALL_LOG access."
+  strings:
+    $uri        = "CallLog.Calls"
+    $cnt        = "content://call_log"
+    $perm       = "android.permission.READ_CALL_LOG"
+  condition:
+    $perm and any of ($uri, $cnt)
+}
+
+/* ---- TA0036 Exfiltration ---- */
+
+rule ATTACK_T1639_DNS_Exfiltration_Heuristic
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "exfiltration,dns,heuristic,loose"
+    scope       = "dex,native"
+    attack      = "T1639"
+    tactic      = "Exfiltration"
+    description = "Calls InetAddress.getByName with constructed long subdomain strings — possible DNS-based exfiltration."
+    caveat      = "Loose heuristic; legitimate apps also resolve dynamic DNS names. Combined with high request volume in dynamic analysis, becomes meaningful."
+  strings:
+    $api        = "InetAddress.getByName"
+    $append     = "StringBuilder"
+    $dot        = ".dns."
+  condition:
+    $api and ($append or $dot)
+}
+
+/* ---- TA0037 Command and Control ---- */
+
+rule ATTACK_T1481_Web_Service_Dead_Drop
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "c2,web-service,dead-drop"
+    scope       = "dex,assets,native"
+    attack      = "T1481.001"
+    tactic      = "Command and Control"
+    description = "Uses a legitimate web service (GitHub, Twitter, Discord, Telegram channel) as a dead-drop config / C2 channel."
+    caveat      = "Open-source software updaters often fetch from GitHub. Combined with encryption/encoding of the fetched payload, more suspicious."
+  strings:
+    $github_api = "api.github.com/repos/"
+    $github_raw = "raw.githubusercontent.com"
+    $discord    = "discord.com/api/webhooks"
+    $tg_chan    = "t.me/joinchat/"
+  condition:
+    any of them
+}
+
+rule ATTACK_T1521_Encrypted_Channel_TLS_Pinning
+{
+  meta:
+    severity    = "info"
+    confidence  = 4
+    tags        = "c2,encrypted-channel,tls-pinning"
+    scope       = "dex"
+    attack      = "T1521.002"
+    tactic      = "Command and Control"
+    description = "TLS certificate pinning detected (OkHttp CertificatePinner or X509TrustManager override)."
+    caveat      = "Banking, payment, and many security-conscious apps pin certificates. Informational only."
+  strings:
+    $okhttp     = "okhttp3/CertificatePinner"
+    $trust      = "X509TrustManager"
+    $tm_array   = "TrustManager[]"
+  condition:
+    $okhttp or ($trust and $tm_array)
+}
+
+/* ---- TA0034 Impact ---- */
+
+rule ATTACK_T1471_Ransomware_File_Encryption
+{
+  meta:
+    severity    = "danger"
+    confidence  = 3
+    tags        = "impact,ransomware,encryption"
+    scope       = "dex,assets"
+    attack      = "T1471"
+    tactic      = "Impact"
+    description = "Bulk Cipher initialisation + file-system traversal + a verbose ransom-note string — typical ransomware encryption loop."
+    caveat      = "Backup apps, cloud-sync clients, and password vaults legitimately encrypt files; the ransom-note string requirement keeps those out."
+  strings:
+    $cipher     = "javax/crypto/Cipher"
+    $aes        = "AES/CBC/PKCS5Padding"
+    $walk       = "listFiles"
+    $rename     = "renameTo"
+    $ext1       = ".encrypted"
+    $ext2       = ".locked"
+    // Verbose ransom-note patterns; chosen so a literal decryption tool
+    // (e.g. a password manager) does not match.
+    $note1      = /your (files|data|device) (have been |are now |is now )encrypted/i
+    $note2      = /pay\s+\$?\d+(\.\d+)?\s*(bitcoin|btc|usd|euro)/i
+    $note3      = "ransom_note"
+    $note4      = /to decrypt your (files|data)/i
+    $note5      = "send_bitcoin"
+    $note6      = /contact us at .*@(protonmail|tutanota|onionmail)/i
+  condition:
+    $cipher and ($aes or $ext1 or $ext2) and ($walk or $rename) and any of ($note1, $note2, $note3, $note4, $note5, $note6)
+}
+
+rule ATTACK_T1582_Premium_SMS_Send
+{
+  meta:
+    severity    = "danger"
+    confidence  = 4
+    tags        = "impact,sms,billing-fraud"
+    scope       = "dex,permissions"
+    attack      = "T1582"
+    tactic      = "Impact"
+    description = "Sends SMS programmatically via SmsManager.sendTextMessage — premium-SMS / WAP-billing fraud vector."
+    caveat      = "OTP fallbacks, two-factor helpers, account-verification apps legitimately send SMS. Combined with hidden activity / no UI for sending, becomes fraud."
+  strings:
+    $api        = "sendTextMessage"
+    $api2       = "SmsManager"
+    $perm       = "android.permission.SEND_SMS"
+  condition:
+    $perm and ($api or $api2)
+}
+
+rule ATTACK_T1516_Input_Injection_Click_Fraud
+{
+  meta:
+    severity    = "warn"
+    confidence  = 3
+    tags        = "impact,click-fraud,input-injection"
+    scope       = "dex"
+    attack      = "T1516"
+    tactic      = "Impact"
+    description = "Dispatches synthetic touch events / gestures programmatically — typical click-fraud and ad-impression abuse."
+    caveat      = "Automation apps (Macrodroid, Tasker) and accessibility tools legitimately do this."
+  strings:
+    $api1       = "dispatchGesture"
+    $api2       = "Instrumentation.sendPointerSync"
+    $api3       = "MotionEvent.obtain"
+  condition:
+    any of them
+}
+
+rule ATTACK_T1640_Account_Access_Removal
+{
+  meta:
+    severity    = "warn"
+    confidence  = 4
+    tags        = "impact,account-removal"
+    scope       = "dex,permissions"
+    attack      = "T1640"
+    tactic      = "Impact"
+    description = "Calls AccountManager.removeAccount or similar — sometimes used to lock the user out post-fraud."
+    caveat      = "Account-cleanup utilities and MDM apps use this legitimately."
+  strings:
+    $api        = "removeAccount"
+    $api2       = "AccountManager"
+    $perm       = "android.permission.MANAGE_ACCOUNTS"
+  condition:
+    ($api and $api2) or ($perm and $api2)
+}
+
+/* ---- TA0027 Initial Access ---- */
+
+rule ATTACK_T1660_Phishing_URL_Patterns
+{
+  meta:
+    severity    = "warn"
+    confidence  = 2
+    tags        = "initial-access,phishing,heuristic,loose"
+    scope       = "dex,assets,native"
+    attack      = "T1660"
+    tactic      = "Initial Access"
+    description = "Embedded URLs use known phishing-friendly patterns: free-tier URL shorteners, lookalike bank domains, or deceptive subdomains."
+    caveat      = "Loose heuristic — many legitimate apps embed bit.ly / tinyurl for analytics. Hits are signals to triage, not verdicts."
+  strings:
+    $shortener  = /https?:\/\/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|cutt\.ly|is\.gd|ow\.ly)\/[A-Za-z0-9]+/
+    $lookalike  = /https?:\/\/[a-z0-9-]*(secure|verify|update|signin|auth|account|login|wallet)[a-z0-9-]*\.(top|xyz|click|live|info|gq|cf|tk|ml|ga|loan)/
+    $obfu_url   = /https?:\/\/[a-z0-9]{12,40}\.(top|xyz|click|live|info|gq|cf|tk)/
+  condition:
+    #shortener >= 3 or any of ($lookalike, $obfu_url)
 }

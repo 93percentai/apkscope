@@ -31,7 +31,8 @@ Web Worker.
   fingerprint. Probes APK Signature Scheme v1 / v2 / v3 presence.
 - **In-browser hashing** — SHA-1 and SHA-256 via SubtleCrypto, MD5 via a
   small pure-JS impl.
-- **YARA-DSL engine + 60-rule ruleset** — see "YARA pipeline" below.
+- **YARA-DSL engine + 88-rule ruleset mapped to MITRE ATT&CK Mobile** —
+  see "YARA pipeline" below.
 - **Library / SDK fingerprinting** — OkHttp, Retrofit, AndroidX,
   Kotlin, Firebase, GMS, AppsFlyer, Facebook, Flutter, React Native,
   AppLovin, Vungle, plus every major Chinese-market packer.
@@ -133,19 +134,35 @@ To get full YARA semantics, swap `src/analysis/yara.ts` for a shim
 around [`yara-x`](https://github.com/VirusTotal/yara-x)'s WASM build —
 the rest of the pipeline doesn't need to change.
 
-### Bundled ruleset — 60 rules
+### Bundled ruleset — 88 rules, mapped to MITRE ATT&CK Mobile
 
-| Category | Count | Examples |
-|---|---|---|
-| **Packers / obfuscators** | 10 | Jiagu, Tencent Legu, Tencent MobileSecKit, Qihoo 360, Bangcle Secneo, Alibaba Mobile Guard, NetEase Yidun, Ijiami, Naga, DexProtector |
-| **Banking trojans** | 9 | SharkBot, Ermac, Octo, GodFather, TeaBot / Anatsa, Vultur, Hydra, BRATA, Cerberus-loose |
-| **Stalkerware** | 4 | Snoopza, mSpy, TheTruthSpy / Copy9, FlexiSPY |
-| **Nation-state spyware** | 2 | Pegasus (NSO) — loose, Predator / Cytrox — loose |
-| **Generic capabilities** | 8 | Accessibility-service abuse, dropper / install-packages, dynamic code loading, reflection-heavy, anti-debug / anti-emulator, overlay window pattern, base64 obfuscation, WebView JavaScript interface |
-| **Permissions-driven** | 6 | SMS interception, background location, device admin, notification listener, call-forwarding USSD, foreground-service special-use |
-| **Adware / persistence** | 4 | xHelper-style persistence, HiddenAd variant, hidden launcher icon, Joker subscription-fraud hint |
-| **Network / C2 heuristics** | 4 | Hardcoded HTTPS URL, hardcoded Telegram bot token, hardcoded Pastebin C2, cleartext HTTP allowed |
-| **Misc** | 13 | Crypto-wallet clipper pattern, root detection, Frida / Xposed, Firebase config, SafetyNet (deprecated), Play Integrity, BlackRock-loose, AppLovin / Vungle / SQLCipher / OpenSSL fingerprints |
+Every rule carries an `attack` meta key with its primary ATT&CK Mobile
+technique ID and a `tactic` meta key with the tactic name. The YARA
+section renders the technique as a hyperlink to the official
+[attack.mitre.org](https://attack.mitre.org/matrices/mobile/) page.
+
+**88 of 88 rules are ATT&CK-tagged**, covering 11 of the 12 active
+Mobile tactics:
+
+| Tactic | Rules |
+|---|---|
+| **Defense Evasion** (TA0030) | 24 — every vendor packer (Jiagu, Tencent Legu, Tencent MobileSecKit, Qihoo 360, Bangcle Secneo, Alibaba Mobile Guard, NetEase Yidun, Ijiami, Naga, DexProtector) + dropper, dynamic code loading, base64 obfuscation, anti-debug / anti-emulator, sandbox checks, hidden icon, anti-uninstall DPM, root/Frida detection, deprecated SafetyNet, system-app masquerade |
+| **Credential Access** (TA0031) | 14 — overlay window pattern, every Cerberus-lineage banker (SharkBot, Ermac, GodFather, TeaBot/Anatsa, BlackRock, FluBot, Cerberus, Anubis), clipboard reads, AndroidKeyStore reads, custom InputMethodService, crypto-wallet clipper pattern, mSpy-stalkerware keylogger |
+| **Collection** (TA0032) | 12 — notification listener, SMS interception, contacts / calendar / call-log readers, audio capture, screen capture, video capture, Vultur/Octo screen-share, Snoopza/TheTruthSpy data harvesters |
+| **Command and Control** (TA0037) | 11 — hardcoded HTTPS URL, hardcoded Pastebin / web-service dead-drop, cleartext HTTP allowed, Hydra TOR module, Firebase config, ad SDK loopback, TLS pinning, SQLCipher, old OpenSSL |
+| **Impact** (TA0034) | 7 — ransomware loop, premium SMS send, USSD call-control, BRATA factory-reset, Joker subscription fraud, click-fraud touch injection, account-access removal |
+| **Discovery** (TA0032) | 4 — installed-apps enumeration, system-info fingerprinting, process discovery, background-location tracking |
+| **Persistence** (TA0028) | 4 — boot-triggered receivers, foreground-service stickiness, xHelper-style ultra-persistence, foreground-service special-use abuse |
+| **Privilege Escalation** (TA0029) | 4 — Accessibility-service abuse, Device Admin escalation, root-exploit toolkit bundling, FlexiSPY rooted-device install |
+| **Execution** (TA0041) | 3 — Runtime.exec shell, native System.loadLibrary, WebView JavaScriptInterface |
+| **Initial Access** (TA0027) | 3 — Pegasus indicator, Predator/Cytrox indicator, phishing-URL patterns |
+| **Exfiltration** (TA0036) | 2 — Telegram bot exfil, DNS exfiltration heuristic |
+
+The only active Mobile tactic *not* covered is **Lateral Movement**
+(TA0033). Mobile lateral movement (e.g. T1428 Exploitation of Trusted
+Network Relationship, T1458 Replication Through Removable Media) has
+no reliable APK-side static signature — these techniques manifest in
+network behaviour, not in the binary.
 
 ### Detection-rule sources & credits
 
@@ -171,6 +188,10 @@ re-implemented from public technique descriptions in vendor reports
 (**Cleafy**, **ThreatFabric**, **Lookout**, **NCC Group**, **ESET**,
 **Kaspersky GReAT**, **Citizen Lab**, **Amnesty International**) and
 **MITRE ATT&CK Mobile** technique pages.
+
+The ATT&CK technique IDs and tactic taxonomy come from MITRE:
+
+- [MITRE ATT&CK Mobile Matrix](https://attack.mitre.org/matrices/mobile/) — published under the [ATT&CK terms of use](https://attack.mitre.org/resources/terms-of-use/) (CC-BY 4.0 with attribution).
 
 ### Product decision: **no overall risk score**
 

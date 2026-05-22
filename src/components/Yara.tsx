@@ -72,7 +72,24 @@ export const Yara = ({ data }: { data: ApkData }) => {
                       <span key={t} className="yara-tag">#{t}</span>
                     ))}
                   </div>
-                  <div className="yara-rule-id">{y.id} · matched against classes.dex + strings + libs</div>
+                  <div className="yara-rule-id">
+                    {y.id} · matched against classes.dex + strings + libs
+                    {y.attack && (
+                      <>
+                        {" · "}
+                        <a
+                          href={`https://attack.mitre.org/techniques/${y.attack.replace(".", "/")}/`}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "var(--accent)", textDecoration: "none", borderBottom: "1px dashed var(--accent-dim)" }}
+                          title={`MITRE ATT&CK Mobile — ${y.attack}${y.tactic ? " (" + y.tactic + ")" : ""}`}
+                        >
+                          ATT&CK {y.attack}
+                        </a>
+                        {y.tactic && <span style={{ color: "var(--dim)" }}> · {y.tactic}</span>}
+                      </>
+                    )}
+                  </div>
                   <div className="yara-desc">{y.desc}</div>
                   <pre className="yara-evidence">{y.evidence}</pre>
                   <div className="yara-caveat">{y.caveat}</div>
