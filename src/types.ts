@@ -151,6 +151,10 @@ export interface YaraMatch {
   tags: string[];
   evidence: string;
   caveat: string;
+  /** MITRE ATT&CK technique ID, e.g. "T1626.001". */
+  attack?: string;
+  /** MITRE ATT&CK tactic name, e.g. "Privilege Escalation". */
+  tactic?: string;
 }
 
 export interface ErrorEntry {
@@ -184,6 +188,9 @@ export interface AssetNode {
   size?: number;
   children?: AssetNode[];
   suspicious?: boolean;
+  /** True if the worker buffered this file's bytes into ApkData.rawFiles
+   *  so the asset preview / hex view can render it on the main thread. */
+  bufferedInPreview?: boolean;
 }
 
 export interface ApkData {

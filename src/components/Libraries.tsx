@@ -96,12 +96,21 @@ export const Libraries = ({ data }: { data: ApkData }) => {
                         <Icon name="external" size={10} /> upstream
                       </a>
                     )}
-                    <button className="iconbtn"><Icon name="search" size={10} /> matching code</button>
                     <a
                       className="iconbtn"
-                      href={`https://nvd.nist.gov/vuln/search/results?form_type=Basic&search_type=all&query=${encodeURIComponent(l.friendly)}`}
+                      href={`https://github.com/search?q=${encodeURIComponent(l.name)}&type=code`}
                       target="_blank"
                       rel="noreferrer"
+                      title={l.indicator || "Open GitHub code search for this library"}
+                    >
+                      <Icon name="search" size={10} /> matching code
+                    </a>
+                    <a
+                      className="iconbtn"
+                      href={`https://nvd.nist.gov/vuln/search/results?form_type=Basic&search_type=all&query=${encodeURIComponent(l.id)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`NVD search for "${l.id}"`}
                     >
                       <Icon name="external" size={10} /> CVE lookup
                     </a>

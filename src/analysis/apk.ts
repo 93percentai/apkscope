@@ -1,6 +1,6 @@
 /** APK analysis orchestrator. Pulls together unzip, axml, dex, hashes, libs, yara. */
 
-import { unzipSync, strFromU8 } from "fflate";
+import { unzipSync, strFromU8, zipSync } from "fflate";
 import type {
   ApkData,
   ActivityItem,
@@ -20,7 +20,7 @@ import {
   getAttrInt,
   walkElements,
 } from "./axml";
-import { isDexMagic, parseDex, parseDexStrings } from "./dex";
+import { isDexMagic, parseDex } from "./dex";
 import { extractStrings, hexOffset } from "./strings";
 import { buildPermissions } from "./permissions";
 import { fingerprintLibraries } from "./libraries";
@@ -64,7 +64,9 @@ function classifyFile(path: string): AssetNode["kind"] {
   return "binary";
 }
 
-function buildTree(paths: { name: string; size: number; suspicious?: boolean }[]): AssetNode[] {
+function buildTree(
+  paths: { name: string; size: number; suspicious?: boolean; bufferedInPreview?: boolean }[],
+): AssetNode[] {
   const root: AssetNode = { p: "", kind: "folder", children: [] };
   for (const entry of paths) {
     const parts = entry.name.split("/").filter(Boolean);
@@ -82,6 +84,7 @@ function buildTree(paths: { name: string; size: number; suspicious?: boolean }[]
             kind: classifyFile(entry.name),
             size: entry.size,
             suspicious: entry.suspicious,
+            bufferedInPreview: entry.bufferedInPreview,
           };
         } else {
           child = { p: segment + "/", kind: "folder", children: [] };
@@ -327,12 +330,41 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
   };
 }
 
+export interface NamedBytes {
+  name: string;
+  bytes: Uint8Array;
+}
+
 export async function analyzeApk(
   fileName: string,
-  bytes: Uint8Array,
+  input: Uint8Array | NamedBytes[],
   onProgress: ProgressFn,
 ): Promise<ApkData> {
   const t0 = performance.now();
+
+  // Normalize input — if the caller passed a list of files (e.g. user dropped
+  // base.apk + split_config.*.apk together), pack them into a synthetic
+  // .apks container so the rest of the pipeline can treat them as one.
+  let bytes: Uint8Array;
+  let multiFileLabel: string | null = null;
+  if (Array.isArray(input)) {
+    if (input.length === 0) throw new Error("no files provided");
+    if (input.length === 1) {
+      bytes = input[0].bytes;
+      // Use the actual filename from the single dropped file.
+      fileName = input[0].name || fileName;
+    } else {
+      const synthetic: Record<string, Uint8Array> = {};
+      for (const f of input) {
+        synthetic[f.name.split("/").pop() || f.name] = f.bytes;
+      }
+      bytes = zipSync(synthetic);
+      multiFileLabel = input.map((f) => f.name).join(" + ");
+      if (!fileName) fileName = "multi-file-split-set.apks";
+    }
+  } else {
+    bytes = input;
+  }
   const totalSize = bytes.length;
 
   /* 1. Verify zip + list contents. */
@@ -342,6 +374,59 @@ export async function analyzeApk(
     unzipped = unzipSync(bytes);
   } catch (e) {
     throw new Error("Invalid or corrupt APK (zip): " + (e as Error).message);
+  }
+
+  /* 1b. Container detection (.apkm / .xapk / .apks / .aab).
+   *
+   * APK-bundle formats are themselves zip files wrapping one or more inner
+   * .apk files. We pick the base apk (file named `base.apk`, or the largest
+   * `.apk` if there's no obvious base) and analyze its contents. The other
+   * inner .apks are surfaced as `presentSplits`. AAB (Android App Bundle)
+   * is detected and bailed out with a clear error since its inner manifest
+   * is proto-encoded, not AXML — out of scope for this lite parser. */
+  const containerInfo = detectContainer(unzipped, fileName, multiFileLabel != null);
+  let containerNotes: ErrorEntry[] = [];
+  if (multiFileLabel != null) {
+    containerNotes.push({
+      severity: "info",
+      icon: "info",
+      title: `Multi-file split set — analyzed ${containerInfo.baseApkName ?? "base APK"} alongside its splits.`,
+      detail:
+        `Files provided:\n  ${multiFileLabel}\n\n` +
+        `Treated as a virtual .apks container. The base APK is detected as the inner file whose AndroidManifest.xml has no split= attribute; the others are recorded as present splits.`,
+    });
+  }
+  if (containerInfo.kind !== "apk") {
+    if (containerInfo.kind === "aab") {
+      throw new Error(
+        "Android App Bundles (.aab) aren't supported yet — the inner manifest is proto-encoded, not AXML. Convert to APKs first with bundletool.",
+      );
+    }
+    if (!containerInfo.baseApkBytes) {
+      throw new Error(
+        `${containerInfo.kind.toUpperCase()} container has no identifiable base APK.`,
+      );
+    }
+    try {
+      unzipped = unzipSync(containerInfo.baseApkBytes);
+    } catch (e) {
+      throw new Error(`base APK inside ${containerInfo.kind.toUpperCase()} container is corrupt: ` + (e as Error).message);
+    }
+    containerNotes.push({
+      severity: "info",
+      icon: "info",
+      title: `${containerInfo.kind.toUpperCase()} container detected — analyzed base APK.`,
+      detail:
+        `Container layout:\n` +
+        `  base:   ${containerInfo.baseApkName}\n` +
+        (containerInfo.splitApks.length
+          ? `  splits: ${containerInfo.splitApks.join(", ")}\n`
+          : "  splits: (none)\n") +
+        (containerInfo.metaFiles.length
+          ? `  meta:   ${containerInfo.metaFiles.join(", ")}\n`
+          : "") +
+        `\nHashes shown below are the hashes of the outer ${containerInfo.kind.toUpperCase()} file. Manifest, signing, dex, libraries, YARA — all run against the inner base APK. Split APKs would normally contribute extra resources / per-DPI assets / per-ABI native libs at install time; their manifests are merged.`,
+    });
   }
 
   /* 2. AndroidManifest.xml */
@@ -392,8 +477,6 @@ export async function analyzeApk(
       if (f.className && f.name) dexClassesUnion += f.className + "->" + f.name + ":" + f.type + "\n";
     }
   }
-  // Backwards compat: parseDexStrings still exists for callers that only need strings.
-  void parseDexStrings;
 
   /* 4. Native libs */
   onProgress(3, ANALYSIS_STEPS[3]);
@@ -513,25 +596,66 @@ export async function analyzeApk(
   /* 10. Render */
   onProgress(9, ANALYSIS_STEPS[9]);
 
-  // Build asset tree with suspicious flags.
-  const flatPaths = Object.entries(unzipped).map(([name, b]) => ({
-    name,
-    size: b.length,
-    suspicious: SUSPICIOUS_FILES.has(name.split("/").pop() || "") || /encrypted|payload/i.test(name),
-  }));
+  // Decide which file bodies to buffer for the asset preview pane.
+  //   - AndroidManifest.xml          (always; manifest preview wants the decoded XML)
+  //   - all classes*.dex             ≤ 4 MB each
+  //   - all META-INF/*               (signing block inspection)
+  //   - all *.so                     ≤ 2 MB each
+  //   - every image                  ≤ 1 MB each
+  //   - every "suspicious" file
+  //   - every file                   ≤ 256 KB
+  // Capped at 32 MB total transferred to the main thread.
+  const RAW_TOTAL_CAP = 32 * 1024 * 1024;
+  const rawFiles: Record<string, Uint8Array> = {};
+  const bufferedSet = new Set<string>();
+  let rawTotal = 0;
+  const eligible = (name: string, size: number, isSuspicious: boolean): boolean => {
+    if (isSuspicious) return size <= 4 * 1024 * 1024;
+    if (name === "AndroidManifest.xml") return true;
+    if (/^classes\d*\.dex$/.test(name)) return size <= 4 * 1024 * 1024;
+    if (name.startsWith("META-INF/")) return size <= 1 * 1024 * 1024;
+    if (name.endsWith(".so")) return size <= 2 * 1024 * 1024;
+    if (/\.(png|jpg|jpeg|webp|gif|svg|ico)$/i.test(name)) return size <= 1 * 1024 * 1024;
+    return size <= 256 * 1024;
+  };
+  // Build asset tree with suspicious flags AND bufferedInPreview flags.
+  const flatPaths = Object.entries(unzipped).map(([name, b]) => {
+    const suspicious = SUSPICIOUS_FILES.has(name.split("/").pop() || "") || /encrypted|payload/i.test(name);
+    if (eligible(name, b.length, suspicious) && rawTotal + b.length <= RAW_TOTAL_CAP) {
+      rawFiles[name] = b;
+      bufferedSet.add(name);
+      rawTotal += b.length;
+    }
+    return {
+      name,
+      size: b.length,
+      suspicious,
+      bufferedInPreview: bufferedSet.has(name),
+    };
+  });
   const tree = buildTree(flatPaths);
 
   // Obfuscation detection.
-  const obfuscation = detectObfuscation(allDexStrings, soNames, dexFiles.length);
+  const obfuscation = detectObfuscation(allDexStrings, soNames, unzipped);
+
+  // If a container surfaced split APKs, reflect them in the splits view.
+  if (containerInfo.kind !== "apk" && containerInfo.splitApks.length > 0) {
+    const splitLabels = containerInfo.splitApks.map((p) => {
+      const base = p.split("/").pop() || p;
+      return base.replace(/\.apk$/i, "");
+    });
+    splits.presentSplits = ["base", ...splitLabels];
+    splits.missingSplits = splits.requiredSplits.filter((r) => !splits.presentSplits.includes(r));
+  }
 
   // Errors / issues (analysis-time warnings).
-  const errors: ErrorEntry[] = [];
-  if (splits.missingSplits.length > 0) {
+  const errors: ErrorEntry[] = [...containerNotes];
+  if (splits.missingSplits.length > 0 && containerInfo.kind === "apk") {
     errors.push({
       severity: "warn",
       icon: "warn",
       title: "Configuration splits missing — this looks like a base APK without its splits.",
-      detail: `Detected required splits in AndroidManifest: ${splits.missingSplits.join(", ")}. None of these were uploaded. Static analysis will work, but the install simulation will fail and language resources / per-DPI assets cannot be inspected.\n\nTo get a complete picture, upload all split APKs together, or provide the .apks bundle.`,
+      detail: `Detected required splits in AndroidManifest: ${splits.missingSplits.join(", ")}. None of these were uploaded. Static analysis will work, but the install simulation will fail and language resources / per-DPI assets cannot be inspected.\n\nTo get a complete picture, upload all split APKs together, or provide the .apks / .apkm / .xapk bundle.`,
     });
   }
   if (obfuscation.packer) {
@@ -608,9 +732,7 @@ export async function analyzeApk(
     errors,
     strings: stringsEntries.slice(0, 3000),
     assets: { tree },
-    rawFiles: {
-      "AndroidManifest.xml": manifestBytes ?? new Uint8Array(),
-    },
+    rawFiles,
     decodedManifestXml: manifestDoc.xml,
   };
 }
@@ -696,27 +818,269 @@ function unsignedFallback(reason: string): ApkData["signing"] {
   };
 }
 
+/* ---------- Container detection (.apkm / .xapk / .apks / .aab) ---------- */
+
+export interface ContainerInfo {
+  kind: "apk" | "apkm" | "xapk" | "apks" | "aab";
+  baseApkBytes?: Uint8Array;
+  baseApkName?: string;
+  splitApks: string[];
+  metaFiles: string[];
+}
+
+/** Quick check: does an inner APK's AndroidManifest.xml carry a split= attribute? */
+function manifestHasSplitAttr(apkBytes: Uint8Array): boolean | null {
+  try {
+    const inner = unzipSync(apkBytes);
+    const m = inner["AndroidManifest.xml"];
+    if (!m) return null;
+    const doc = decodeAxml(m);
+    if (!doc.root) return null;
+    return getAttr(doc.root, "split") != null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read the package name out of an inner APK's manifest. */
+function manifestPackage(apkBytes: Uint8Array): string | null {
+  try {
+    const inner = unzipSync(apkBytes);
+    const m = inner["AndroidManifest.xml"];
+    if (!m) return null;
+    const doc = decodeAxml(m);
+    return doc.root ? getAttr(doc.root, "package") : null;
+  } catch {
+    return null;
+  }
+}
+
+function kindFromName(fileName: string): "apkm" | "xapk" | "apks" | null {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".apkm")) return "apkm";
+  if (lower.endsWith(".xapk")) return "xapk";
+  if (lower.endsWith(".apks")) return "apks";
+  return null;
+}
+
+function detectContainer(
+  unzipped: Record<string, Uint8Array>,
+  fileName: string,
+  forceContainer: boolean,
+): ContainerInfo {
+  const entries = Object.entries(unzipped);
+
+  // AAB — Android App Bundle: has BundleConfig.pb at the root.
+  if (unzipped["BundleConfig.pb"] || fileName.toLowerCase().endsWith(".aab")) {
+    return { kind: "aab", splitApks: [], metaFiles: [] };
+  }
+
+  const innerApks = entries.filter(([n]) => n.toLowerCase().endsWith(".apk"));
+  const hasTopManifest = !!unzipped["AndroidManifest.xml"];
+
+  // Not a container: a normal APK has AndroidManifest.xml at the top and no
+  // nested .apk files. (We still allow forceContainer when the caller pre-
+  // packed multiple files into a synthetic zip.)
+  if (innerApks.length === 0 || (hasTopManifest && !forceContainer)) {
+    return { kind: "apk", splitApks: [], metaFiles: [] };
+  }
+
+  const kind: ContainerInfo["kind"] = kindFromName(fileName) ?? "apks";
+
+  // Pick a base APK in priority order.
+  let baseName: string | null = null;
+  let baseBytes: Uint8Array | null = null;
+
+  // (1) literal "base.apk" — the convention in .apks bundles.
+  const literalBase = innerApks.find(([n]) => /(^|\/)base\.apk$/i.test(n));
+  if (literalBase) {
+    baseName = literalBase[0];
+    baseBytes = literalBase[1];
+  }
+
+  // (2) <package>.apk — XAPK convention. Try to read the package from
+  //     manifest.json or info.json if present.
+  if (!baseName) {
+    const metaText: string =
+      (unzipped["manifest.json"] && strFromU8(unzipped["manifest.json"])) ||
+      (unzipped["info.json"] && strFromU8(unzipped["info.json"])) ||
+      "";
+    let pkg: string | null = null;
+    if (metaText) {
+      try {
+        const meta = JSON.parse(metaText);
+        pkg = meta.package_name || meta.pname || meta.package || meta.pkg || null;
+      } catch {
+        // best-effort regex fall-through
+        const m = metaText.match(/"package_name"\s*:\s*"([^"]+)"|"pname"\s*:\s*"([^"]+)"|"package"\s*:\s*"([^"]+)"/);
+        pkg = m ? (m[1] || m[2] || m[3]) : null;
+      }
+    }
+    if (pkg) {
+      const want = pkg + ".apk";
+      const m = innerApks.find(([n]) => n.toLowerCase().endsWith("/" + want.toLowerCase()) || n.toLowerCase() === want.toLowerCase());
+      if (m) {
+        baseName = m[0];
+        baseBytes = m[1];
+      }
+    }
+  }
+
+  // (3) Fallback: inspect every inner APK's manifest and pick the one
+  //     whose root <manifest> has no split= attribute. This is robust to
+  //     vendor-specific filenames (XAPKs from APKPure often name the base
+  //     by package, e.g. com.whatsapp.apk).
+  if (!baseName) {
+    for (const [n, b] of innerApks) {
+      const hasSplit = manifestHasSplitAttr(b);
+      if (hasSplit === false) {
+        baseName = n;
+        baseBytes = b;
+        break;
+      }
+    }
+  }
+
+  // (4) Last resort: the largest inner APK.
+  if (!baseName && innerApks.length > 0) {
+    const sorted = [...innerApks].sort((a, b) => b[1].length - a[1].length);
+    baseName = sorted[0][0];
+    baseBytes = sorted[0][1];
+  }
+
+  const splitApks = innerApks
+    .filter(([n]) => n !== baseName)
+    .map(([n]) => n);
+
+  const metaFiles = entries
+    .filter(([n]) => !n.toLowerCase().endsWith(".apk") && !n.toLowerCase().endsWith(".apk/"))
+    .filter(([n]) => /\.(json|png|jpg|jpeg|webp|ico|properties|txt|sbn|md5|pb|yml|yaml)$/i.test(n))
+    .map(([n]) => n)
+    .slice(0, 16);
+
+  return {
+    kind,
+    baseApkBytes: baseBytes ?? undefined,
+    baseApkName: baseName ?? undefined,
+    splitApks,
+    metaFiles,
+  };
+}
+
+/* ---------- Shannon entropy (used for the generic-packer heuristic) ---------- */
+
+function shannonEntropy(buf: Uint8Array, sampleSize = 65536): number {
+  // Sample a window in the middle of the buffer for speed on large files.
+  const n = buf.length;
+  if (n === 0) return 0;
+  const start = Math.max(0, Math.floor(n / 2) - Math.floor(sampleSize / 2));
+  const end = Math.min(n, start + sampleSize);
+  const counts = new Uint32Array(256);
+  for (let i = start; i < end; i++) counts[buf[i]]++;
+  const len = end - start;
+  let h = 0;
+  for (let i = 0; i < 256; i++) {
+    if (counts[i] === 0) continue;
+    const p = counts[i] / len;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+/* ---------- Obfuscation / packer detection ---------- */
+
+interface PackerSignature {
+  name: string;
+  classMatches?: (RegExp | string)[];
+  soMatches?: RegExp[];
+  assetMatches?: RegExp[];
+}
+
+const PACKERS: PackerSignature[] = [
+  {
+    name: "Bangcle / Jiagu (com.stub.StubApp entry)",
+    classMatches: ["com/stub/StubApp"],
+    soMatches: [/libjiagu(_64|_a64|_x86|_x64)?\.so$/i],
+  },
+  {
+    name: "Tencent Legu (libshella / libshellx / Bugly)",
+    classMatches: ["com/tencent/StubShell"],
+    soMatches: [/libshell[a-z]?\.so$/i, /libBugly\.so$/i, /libtup\.so$/i],
+  },
+  {
+    name: "Qihoo 360 (libprotectClass)",
+    classMatches: ["com/qihoo/util/StubApp"],
+    soMatches: [/libprotectClass(_x86)?\.so$/i, /lib360RP\.so$/i],
+  },
+  {
+    name: "Bangcle Secneo",
+    soMatches: [/libsecexe\.so$/i, /libsecmain\.so$/i, /libDexHelper\.so$/i],
+    assetMatches: [/^assets\/secdata\d+\.jar$/i],
+  },
+  {
+    name: "Alibaba Mobile Guard",
+    classMatches: ["com/alibaba/wireless/security", "com/taobao/wireless/security"],
+    soMatches: [/libsgmainso-[\d.]+\.so$/i, /libsgsecuritybody.*\.so$/i, /libmobisec\.so$/i],
+    assetMatches: [/^assets\/aliprotect.*$/i, /^assets\/0\/[A-Za-z0-9]+$/],
+  },
+  {
+    name: "NetEase Yidun (易盾)",
+    classMatches: ["com/netease/mam", "com/netease/yidun", "com/netease/nis"],
+    soMatches: [/libyidun\.so$/i, /libNGSecurity\.so$/i, /libnetease.*\.so$/i],
+  },
+  {
+    name: "Ijiami (爱加密)",
+    soMatches: [/libexec\.so$/i, /libexecmain\.so$/i, /libsecmain\.so$/i],
+    assetMatches: [/^assets\/ijiami\.dat$/i, /^assets\/ijiami\.ajm$/i],
+  },
+  {
+    name: "Naga packer",
+    soMatches: [/libnaga\.so$/i],
+    assetMatches: [/^assets\/0\/[a-z]$/i],
+  },
+  {
+    name: "DexProtector",
+    soMatches: [/lib(lt)?dexprotector\.so$/i],
+  },
+  {
+    name: "Tencent MobileSecKit (newer)",
+    soMatches: [/libmobile_sec_kit\.so$/i, /libBugly_Native\.so$/i, /libtosprotection.*\.so$/i],
+  },
+];
+
 function detectObfuscation(
   dexStrings: string[],
   soNames: string[],
-  dexCount: number,
+  unzipped: Record<string, Uint8Array>,
 ): ApkData["obfuscation"] {
   const indicators: ApkData["obfuscation"]["indicators"] = [];
   let packer: string | null = null;
 
-  // Jiagu detection.
-  const stub = dexStrings.find((s) => s === "Lcom/stub/StubApp;" || s.includes("com/stub/StubApp"));
-  const jiaguSo = soNames.find((n) => /libjiagu/.test(n));
-  if (stub || jiaguSo) {
-    packer = "Jiagu (com.stub.StubApp entry)";
-    indicators.push({ kind: "Native code packer", detail: "libjiagu present — suggests Bangcle/Jiagu-family packer" });
+  // ---- Vendor-specific packer fingerprinting (PACKERS table) ----
+  const assetNames = Object.keys(unzipped);
+  for (const sig of PACKERS) {
+    const classHit = sig.classMatches?.find((needle) =>
+      typeof needle === "string"
+        ? dexStrings.some((s) => s.includes(needle))
+        : dexStrings.some((s) => needle.test(s)),
+    );
+    const soHit = sig.soMatches?.flatMap((re) => soNames.filter((n) => re.test(n)))[0];
+    const assetHit = sig.assetMatches?.flatMap((re) => assetNames.filter((n) => re.test(n)))[0];
+    if (classHit || soHit || assetHit) {
+      if (!packer) packer = sig.name;
+      const detail =
+        [
+          classHit ? `class ${String(classHit)}` : null,
+          soHit ? `native lib ${soHit}` : null,
+          assetHit ? `asset ${assetHit}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || sig.name;
+      indicators.push({ kind: "Native code packer", detail: `${sig.name} — ${detail}` });
+    }
   }
-  // Tencent legu.
-  if (soNames.some((n) => /libshell|libBugly/.test(n))) {
-    packer = packer || "Tencent Legu (libshell)";
-    indicators.push({ kind: "Native code packer", detail: "libshell.so present — likely Tencent Legu packer" });
-  }
-  // Class-name mangling: lots of 1- or 2-char L… type names.
+
+  // ---- Class-name mangling heuristic ----
   let mangled = 0;
   let total = 0;
   for (const s of dexStrings) {
@@ -727,19 +1091,53 @@ function detectObfuscation(
       if (last.length <= 2 && /^[a-z$]{1,2}$/.test(last)) mangled++;
     }
   }
-  let mangleRatio = total > 0 ? mangled / total : 0;
+  const mangleRatio = total > 0 ? mangled / total : 0;
   if (mangleRatio > 0.3) {
     indicators.push({
       kind: "Class name mangling",
       detail: `${(mangleRatio * 100).toFixed(1)}% of classes use 1–2 character names`,
     });
   }
-  // Reflection heavy.
+
+  // ---- Dynamic dex loading ----
   if (dexStrings.some((s) => s.includes("DexClassLoader") || s.includes("PathClassLoader"))) {
     indicators.push({ kind: "Dynamic dex loading", detail: "DexClassLoader.loadClass() observed" });
   }
-  if (dexStrings.includes("Ljava/lang/reflect/Method;")) {
-    // ok
+
+  // ---- Generic-packer heuristic ---------------------------------------
+  // When the main classes.dex is unusually small AND a large high-entropy
+  // payload lives in assets/, the app is almost certainly packed even if
+  // no vendor fingerprint matched. This is what catches Qidian-style
+  // apps that use vendor-customized packers we don't have a signature for.
+  if (!packer) {
+    const dexBytes = unzipped["classes.dex"];
+    const dexSize = dexBytes ? dexBytes.length : 0;
+    let bigPayload: { name: string; size: number; entropy: number } | null = null;
+    for (const [n, b] of Object.entries(unzipped)) {
+      if (!n.startsWith("assets/")) continue;
+      if (b.length < 1024 * 1024) continue;
+      // Skip well-known compressed asset types that are inherently high-entropy.
+      if (/\.(zip|jar|apk|7z|gz|xz|bz2|zst|mp4|m4a|webm|webp|png|jpg|jpeg|woff2?)$/i.test(n)) continue;
+      const e = shannonEntropy(b);
+      if (e >= 7.5) {
+        if (!bigPayload || b.length > bigPayload.size) {
+          bigPayload = { name: n, size: b.length, entropy: e };
+        }
+      }
+    }
+    if (dexSize > 0 && dexSize < 500 * 1024 && bigPayload) {
+      packer = "Generic (high-entropy encrypted payload + tiny classes.dex)";
+      indicators.push({
+        kind: "Generic packer (heuristic)",
+        detail: `classes.dex is ${(dexSize / 1024).toFixed(1)} KB while ${bigPayload.name} is ${(bigPayload.size / 1024 / 1024).toFixed(2)} MB at H≈${bigPayload.entropy.toFixed(2)} bits/byte — looks like an encrypted dex payload that will be decrypted at runtime by an unidentified packer.`,
+      });
+    } else if (bigPayload) {
+      // Even without a small dex, surface the high-entropy asset as a softer indicator.
+      indicators.push({
+        kind: "High-entropy asset",
+        detail: `${bigPayload.name} (${(bigPayload.size / 1024 / 1024).toFixed(2)} MB) at H≈${bigPayload.entropy.toFixed(2)} bits/byte — possibly an encrypted payload, dynamically loaded resource, or compressed media.`,
+      });
+    }
   }
 
   let confidence: "low" | "medium" | "high" = "low";

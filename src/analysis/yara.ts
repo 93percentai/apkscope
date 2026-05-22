@@ -66,16 +66,19 @@ export function runYara(t: ScanTarget): YaraMatch[] {
       tags: rule.tags,
       evidence: lines.join("\n"),
       caveat: rule.caveat,
+      attack: rule.attack,
+      tactic: rule.tactic,
     });
   }
   return out;
 }
 
 function ruleId(rule: ParsedRule): string {
-  // Stable short id from the rule name.
+  // Stable short id derived from the rule name. 10k-bucket modulo keeps
+  // collisions vanishingly unlikely even as the ruleset grows.
   let h = 0;
   for (let i = 0; i < rule.name.length; i++) h = (h * 31 + rule.name.charCodeAt(i)) | 0;
-  const tag = Math.abs(h % 1000).toString().padStart(3, "0");
+  const tag = Math.abs(h % 10000).toString().padStart(4, "0");
   return "Y-" + tag;
 }
 
