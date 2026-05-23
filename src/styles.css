@@ -173,9 +173,10 @@ input, select, textarea { font-family: inherit; color: inherit; }
 }
 .shell.compact .main { padding: 16px 22px 60px; }
 /* Stretch the inner section so cards fill the viewport instead of leaving
- * a tall grey gutter when the page is short. */
-.main > div { display: flex; flex-direction: column; min-height: calc(100vh - 48px - 80px - 24px); }
-.main > div > .card:last-child { flex: 1 0 auto; }
+ * a tall grey gutter when the page is short. The last card grows to fill;
+ * inner content sticks to its natural top alignment via the flex column. */
+.main > div { display: flex; flex-direction: column; min-height: calc(100vh - 48px - 104px); }
+.main > div > .card:last-of-type { flex: 1 0 auto; }
 
 .section-head { margin-bottom: 20px; }
 .section-eyebrow {

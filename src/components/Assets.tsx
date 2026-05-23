@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ApkData, AssetKind, AssetNode } from "../types";
-import { bufferLooksLikeText } from "../analysis/apk";
+import { bufferLooksLikeText } from "../analysis/text-detect";
 import { Icon, formatBytes } from "./atoms";
 
 /** Render kinds that default to a hex dump. */
