@@ -1,12 +1,19 @@
 /** Permission catalog — severity, protection level, description, tags. */
 
-import type { PermissionItem, Severity } from "../types";
+import type { PermissionItem, PermissionOrigin, Severity } from "../types";
 
 interface PermInfo {
   protection: string;
   severity: Severity;
   desc: string;
   tags?: string[];
+}
+
+/** Custom <permission> declared in this app's manifest. */
+export interface DeclaredPermission {
+  name: string;
+  protectionLevel?: string;
+  description?: string;
 }
 
 const CATALOG: Record<string, PermInfo> = {
@@ -71,12 +78,53 @@ const CATALOG: Record<string, PermInfo> = {
   "android.permission.NFC":                            { protection: "normal",    severity: "info",   desc: "Communicate over NFC." },
 };
 
-export function buildPermissions(names: string[]): PermissionItem[] {
-  return names.map((name) => {
+function classifyOrigin(
+  name: string,
+  pkg: string,
+  declaredHere: Set<string>,
+): PermissionOrigin {
+  if (declaredHere.has(name)) return "own";
+  if (name.startsWith("android.permission.") || name.startsWith("android.")) return "android";
+  if (pkg && (name === pkg || name.startsWith(pkg + "."))) return "own";
+  return "thirdParty";
+}
+
+export function buildPermissions(
+  names: string[],
+  pkg: string = "",
+  declared: DeclaredPermission[] = [],
+): PermissionItem[] {
+  const declaredMap = new Map<string, DeclaredPermission>(
+    declared.map((d) => [d.name, d]),
+  );
+  const declaredSet = new Set(declaredMap.keys());
+
+  // Also include declared permissions that aren't in `uses-permission` — the app
+  // declared them for OTHER apps to request, so they should still show in the
+  // "own permissions" bucket.
+  const allNames = new Set<string>(names);
+  for (const d of declared) allNames.add(d.name);
+
+  return Array.from(allNames).map((name) => {
+    const origin = classifyOrigin(name, pkg, declaredSet);
     const info = CATALOG[name];
     if (info) {
-      return { name, ...info };
+      return { name, ...info, origin, declaredHere: declaredSet.has(name) };
     }
+
+    // For app-declared <permission> entries we have authoritative info.
+    const decl = declaredMap.get(name);
+    if (decl) {
+      return {
+        name,
+        protection: decl.protectionLevel || "normal",
+        severity: "info" as Severity,
+        desc: decl.description || "Custom permission declared by this app.",
+        origin,
+        declaredHere: true,
+      };
+    }
+
     // Heuristics for unknowns.
     const lower = name.toLowerCase();
     let severity: Severity = "info";
@@ -86,7 +134,11 @@ export function buildPermissions(names: string[]): PermissionItem[] {
       name,
       protection: "unknown",
       severity,
-      desc: "No catalog entry — review the Android docs.",
+      desc:
+        origin === "thirdParty"
+          ? "Defined by another app or SDK. The owning app gates access; this app is requesting it."
+          : "No catalog entry — review the Android docs.",
+      origin,
     };
   });
 }
