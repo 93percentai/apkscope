@@ -3,10 +3,11 @@
 **Local-only Android APK analyzer that runs entirely in your browser.**
 Drop an `.apk` (or `.apkm`, `.xapk`, `.apks`, or a multi-file split set)
 and get a forensics-style report: package identity, signing certificate,
-permissions, activities, libraries / SDKs, **YARA matches against a
-60-rule Android-malware ruleset**, strings, and a full file tree with
-real hex/image previews. Nothing is uploaded. Parsing happens in a
-Web Worker.
+permissions (grouped by who defines them), activities, libraries / SDKs,
+**YARA matches against an 88-rule Android-malware ruleset mapped to
+MITRE ATT&CK Mobile**, strings, a smali-style code view, and a full file
+tree with real hex/text/image previews. Nothing is uploaded. Parsing
+happens in a Web Worker.
 
 ![Overview](docs/screenshots/01-overview.png)
 
@@ -19,32 +20,63 @@ Web Worker.
   CPU.
 - **Container formats.** `.apk`, `.apkm` (APKMirror), `.xapk` (APKPure),
   `.apks` (PackageInstaller bundle). Drop multiple files at once and
-  apkscope treats them as a split-APK set.
+  apkscope treats them as a split-APK set — native libs and dex from
+  every `config.<abi>.apk` / feature split are merged into the analysis
+  so the architecture, code index, and library fingerprinting see the
+  full picture, not just `base.apk`.
 - **Real AXML decoder** — handles AAPT2 binary `AndroidManifest.xml`
-  end-to-end (string pool, resource map, typed values).
+  end-to-end (string pool, resource map, typed values). Collects both
+  `<uses-permission>` requests *and* the app's own `<permission>`
+  declarations.
+- **Three-bucket permission view** — separates Android-framework
+  permissions, permissions declared by *this* app (e.g. for gating its
+  own ContentProviders), and permissions defined by other apps / SDKs
+  (push services, OEM features, vendor SDKs). Severity is informational
+  per-row — no overall risk score, by design.
 - **DEX disassembly-style view** — full string table plus type / proto /
   field / method / class_def tables. Feeds the YARA dex haystack so
   rules can match on class paths and method signatures, not just
   string-pool fragments.
+- **`/code` section with smali-style class headers** — every activity,
+  permission, and library row has a *code* button that opens the new
+  Code view filtered to the matching class definition and dex string
+  hits. Also browsable: free-text class / string search across all
+  parsed `classes*.dex` files.
+- **Obfuscation detection.** R8 / ProGuard-mangled class names
+  (`kj.Jte`-style) are detected from the manifest and tagged with an
+  *obfuscated* badge plus a top-of-page banner explaining that those
+  *are* the real post-mangling names. Class-name mangling ratio and
+  dynamic `DexClassLoader` use also feed the Overview's obfuscation
+  tile.
 - **Real PKCS#7 / X.509 walker** — extracts subject DN, validity,
   serial number, key + signature algorithm, cert SHA-256 + short
   fingerprint. Probes APK Signature Scheme v1 / v2 / v3 presence.
 - **In-browser hashing** — SHA-1 and SHA-256 via SubtleCrypto, MD5 via a
   small pure-JS impl.
+- **Build-time recovery** — derives the build timestamp from the ZIP
+  central-directory mtimes (with `META-INF/MANIFEST.MF` `Build-Date` /
+  `Created-By` mixed in when present). Catches reproducible-build
+  fingerprints too — F-Droid's `SOURCE_DATE_EPOCH=315532800`
+  normalisation shows up as `1981-01-01`, which is itself a signal.
+- **API → Android version mapping.** Target / min / compile SDK numbers
+  are rendered with the matching Android release name (e.g. *34
+  (Android 14)*) in both the Overview and the sidebar info pane.
 - **YARA-DSL engine + 88-rule ruleset mapped to MITRE ATT&CK Mobile** —
   see "YARA pipeline" below.
 - **Library / SDK fingerprinting** — OkHttp, Retrofit, AndroidX,
   Kotlin, Firebase, GMS, AppsFlyer, Facebook, Flutter, React Native,
-  AppLovin, Vungle, plus every major Chinese-market packer.
+  AppLovin, Vungle, plus every major Chinese-market packer. Libraries
+  found in a split APK are tagged with a *split* badge.
 - **Vendor-packer & generic-packer detection** — Jiagu, Tencent Legu,
   Qihoo 360, Bangcle Secneo, Alibaba Mobile Guard, NetEase Yidun,
   Ijiami, Naga, DexProtector, Tencent MobileSecKit. A Shannon-entropy
   fallback catches vendor-customised packers (e.g. Qidian/Webnovel)
   with no stable fingerprint.
-- **Real asset previews** — images render as bitmaps, binaries get a
-  paged 16-byte-per-row hex dump, AXML / resources.arsc / DEX bytes
-  are buffered (within a 32 MB cap) so the UI can inspect them on
-  demand. Download button writes the raw bytes.
+- **Smart asset previews.** Images render as bitmaps; binaries get a
+  paged 16-byte-per-row hex dump; text-ish files render decoded UTF-8.
+  The toolbar button flips between *hex* and *text* depending on the
+  current view, and extension-less files that look printable
+  auto-default to text instead of dumping unreadable hex.
 
 ---
 
@@ -58,17 +90,22 @@ Web Worker.
 |---|---|---|
 | ![](docs/screenshots/03-permissions.png) | ![](docs/screenshots/04-activities.png) | ![](docs/screenshots/05-libraries.png) |
 
-| YARA matches | Strings | Files & assets |
+| YARA matches | Strings | Code |
 |---|---|---|
-| ![](docs/screenshots/06-yara.png) | ![](docs/screenshots/07-strings.png) | ![](docs/screenshots/08-files-assets.png) |
+| ![](docs/screenshots/06-yara.png) | ![](docs/screenshots/07-strings.png) | ![](docs/screenshots/08-code.png) |
 
-| Issues |
-|---|
-| ![](docs/screenshots/09-issues.png) |
+| Files & assets | Issues |
+|---|---|
+| ![](docs/screenshots/09-files-assets.png) | ![](docs/screenshots/10-issues.png) |
 
-*(Screenshots show the canonical layout against the canned sample
-dataset that shipped with the design handoff. The live UI is
-pixel-equivalent against real APK output.)*
+*Screenshots are live captures of the running UI against the F-Droid
+client APK (`org.fdroid.fdroid`, ~12 MB, reproducible build). Regenerate
+with the dev server running and Playwright installed:*
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
+  node scripts/screenshot.mjs /path/to/sample.apk
+```
 
 ---
 
@@ -225,36 +262,45 @@ src/
   App.tsx                       top-level shell + section routing
   main.tsx
   styles.css                    design tokens + component CSS
-  types.ts                      ApkData / WorkerProgress contract
+  types.ts                      ApkData / WorkerProgress / CodeIndex contract
   components/                   Header, Sidebar, DropZone, Overview,
-                                Signing, Permissions, Activities,
-                                Libraries, Yara, Strings, Assets, Errors
+                                Signing, Permissions (3-bucket),
+                                Activities (+obfuscation banner),
+                                Libraries, Yara, Strings, CodeRef,
+                                Assets, Errors
   analysis/                     all run inside the Web Worker
-    apk.ts             orchestrator + container detection +
-                       generic-packer entropy heuristic
+    apk.ts             orchestrator + container detection + split-APK
+                       merge + ZIP-mtime build-time extraction +
+                       generic-packer entropy heuristic + code index
+                       builder
     worker.ts          Web Worker entry
     axml.ts            binary AndroidManifest.xml decoder
     dex.ts             header / string_ids / type_ids / method_ids /
-                       field_ids / class_def_items
+                       field_ids / class_def_items + classHeader()
+                       smali-style pretty-printer
+    sdk.ts             API level → Android version name table
     strings.ts         printable-string scanner for native libs
+    text-detect.ts     "is this buffer printable text?" heuristic for
+                       the assets preview's smart hex/text toggle
     hashes.ts          SHA-1 + SHA-256 + MD5
     cert.ts            X.509 / PKCS#7 walker (subject DN, validity,
                        sig + key algo, fingerprints)
-    permissions.ts     ~70-entry permission catalog (severity, tags,
-                       descriptions)
+    permissions.ts     ~70-entry permission catalog + origin classifier
+                       (android / own / thirdParty)
     libraries.ts       library fingerprint table (20+ SDKs)
     yara-dsl.ts        YARA-DSL parser + runtime
     yara.ts            rule loader + runner
 
   data/
-    rules.yar          authored rule source — 60 rules
+    rules.yar          authored rule source — 88 rules
     rules.ts           generated bundle (do not edit by hand)
 
 scripts/
   build-rules.mjs      rules.yar → rules.ts codegen
+  screenshot.mjs       Playwright capture script for docs/screenshots/
 
 docs/
-  screenshots/         design-reference renders of every section
+  screenshots/         live captures of every section (F-Droid sample)
 ```
 
 ---
@@ -278,7 +324,7 @@ guarded by a ~150-assertion suite that exercises:
   high-entropy asset payload (the Qidian/Webnovel case)
 - PNG bytes surviving the worker → main thread round-trip for image
   preview
-- all 60 rules parse cleanly with zero ID collisions
+- all 88 rules parse cleanly with zero ID collisions
 
 The suite lives under git history as `test-audit.ts` — run with
 `npx tsx test-audit.ts` after dropping any APK at `/tmp/fdroid-app.apk`.
