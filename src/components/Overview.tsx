@@ -45,7 +45,6 @@ export const Overview = ({ data }: { data: ApkData }) => {
   const playUrl = `https://play.google.com/store/apps/details?id=${encodeURIComponent(manifest.package)}`;
   const vtUrl = `https://www.virustotal.com/gui/file/${hashes.sha256}`;
   const apkmirrorUrl = `https://www.apkmirror.com/?s=${encodeURIComponent(manifest.package)}`;
-  const observatoryUrl = `https://androidobservatory.org/?q=${hashes.sha256}`;
 
   return (
     <div>
@@ -184,9 +183,6 @@ export const Overview = ({ data }: { data: ApkData }) => {
           </a>
           <a className="iconbtn" href={apkmirrorUrl} target="_blank" rel="noreferrer">
             <Icon name="external" size={11} /> search apkmirror
-          </a>
-          <a className="iconbtn" href={observatoryUrl} target="_blank" rel="noreferrer">
-            <Icon name="external" size={11} /> android observatory
           </a>
         </div>
       </div>
