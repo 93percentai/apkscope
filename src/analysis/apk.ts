@@ -5,8 +5,12 @@ import type {
   ApkData,
   ActivityItem,
   AssetNode,
+  BuildTimeInfo,
+  CodeClassRef,
+  CodeIndex,
   ErrorEntry,
   IntentFilter,
+  LibraryItem,
   ManifestInfo,
   StringEntry,
 } from "../types";
@@ -22,7 +26,7 @@ import {
 } from "./axml";
 import { isDexMagic, parseDex } from "./dex";
 import { extractStrings, hexOffset } from "./strings";
-import { buildPermissions } from "./permissions";
+import { buildPermissions, DeclaredPermission } from "./permissions";
 import { fingerprintLibraries } from "./libraries";
 import { runYara, YARA_RULE_COUNT } from "./yara";
 import { parseSignatureBlock } from "./cert";
@@ -111,6 +115,87 @@ function buildTree(
   return root.children!;
 }
 
+/** Convert a DOS date/time pair (each u16, FAT format) to a JS Date.
+ *  dosTime: bits 0-4 second/2, 5-10 minute, 11-15 hour.
+ *  dosDate: bits 0-4 day, 5-8 month, 9-15 year-1980. */
+function dosTimeToDate(dosTime: number, dosDate: number): Date | null {
+  if (dosTime === 0 && dosDate === 0) return null;
+  const sec = (dosTime & 0x1f) * 2;
+  const min = (dosTime >> 5) & 0x3f;
+  const hour = (dosTime >> 11) & 0x1f;
+  const day = dosDate & 0x1f;
+  const month = (dosDate >> 5) & 0x0f;
+  const year = ((dosDate >> 9) & 0x7f) + 1980;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return new Date(Date.UTC(year, month - 1, day, hour, min, sec));
+}
+
+/** Walk the ZIP central directory looking for the newest entry mtime. */
+function newestZipEntryMtime(zipBytes: Uint8Array): Date | null {
+  const SIG = 0x02014b50;
+  const dv = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+  let newest: Date | null = null;
+  // Scan from a reasonable cutoff; central directory lives near the end.
+  // For safety, scan the whole buffer in chunks looking for the signature.
+  const len = zipBytes.length;
+  for (let i = 0; i + 46 <= len; i++) {
+    if (dv.getUint32(i, true) !== SIG) continue;
+    const dosTime = dv.getUint16(i + 12, true);
+    const dosDate = dv.getUint16(i + 14, true);
+    const d = dosTimeToDate(dosTime, dosDate);
+    if (d && (!newest || d.getTime() > newest.getTime())) newest = d;
+    // Skip past this record to the next: header (46) + n + m + k.
+    const nameLen = dv.getUint16(i + 28, true);
+    const extraLen = dv.getUint16(i + 30, true);
+    const commentLen = dv.getUint16(i + 32, true);
+    i += 46 + nameLen + extraLen + commentLen - 1;
+  }
+  return newest;
+}
+
+/** Parse META-INF/MANIFEST.MF for Build-Date and Created-By. */
+function parseManifestMf(bytes: Uint8Array): { buildDate?: string; createdBy?: string } {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    const out: { buildDate?: string; createdBy?: string } = {};
+    for (const line of text.split(/\r?\n/)) {
+      const idx = line.indexOf(":");
+      if (idx < 0) continue;
+      const key = line.slice(0, idx).trim().toLowerCase();
+      const val = line.slice(idx + 1).trim();
+      if (!val) continue;
+      if (key === "build-date" || key === "build-time" || key === "builddate") {
+        out.buildDate = val;
+      } else if (key === "created-by") {
+        out.createdBy = val;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Extract native libs (lib/*.so) from any APK byte blob. Returns paths and ABIs. */
+function extractSoEntriesFrom(
+  apkBytes: Uint8Array,
+): { entries: [string, Uint8Array][]; abis: string[] } | null {
+  try {
+    const inner = unzipSync(apkBytes);
+    const entries = Object.entries(inner).filter(
+      ([n]) => n.startsWith("lib/") && n.endsWith(".so"),
+    );
+    const abis = new Set<string>();
+    for (const [n] of entries) {
+      const parts = n.split("/");
+      if (parts.length >= 3) abis.add(parts[1]);
+    }
+    return { entries, abis: Array.from(abis) };
+  } catch {
+    return null;
+  }
+}
+
 /** Show only strings that look like printable text (no high-volume of control chars). */
 function isDisplayable(s: string): boolean {
   let printable = 0;
@@ -133,8 +218,25 @@ function formatBytes(n: number): string {
 interface RawManifestExtract {
   manifest: ManifestInfo;
   permissions: string[];
+  declaredPermissions: DeclaredPermission[];
   activities: ActivityItem[];
   splits: ApkData["splits"];
+}
+
+/** R8/ProGuard-style class name mangling heuristic.
+ *  Matches names where dotted segments are 1–2 lowercase chars and the final
+ *  segment is short (1–4 chars mixed case). E.g. "kj.Jte", "a.b.Cd". */
+function looksObfuscatedClassName(name: string): boolean {
+  if (!name) return false;
+  const parts = name.split(".");
+  if (parts.length < 2) return false;
+  // Walk all but the last segment — every package segment must be ≤2 lowercase chars.
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (!/^[a-z$]{1,2}$/.test(parts[i])) return false;
+  }
+  const last = parts[parts.length - 1];
+  // Final class name: short, mixed-case alphanumerics.
+  return /^[A-Za-z$][A-Za-z0-9$]{0,4}$/.test(last);
 }
 
 function readManifest(doc: AxmlDocument): RawManifestExtract {
@@ -154,6 +256,7 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
   let usesCleartextTraffic = false;
 
   const permissions: string[] = [];
+  const declaredPermissions: DeclaredPermission[] = [];
   const activities: ActivityItem[] = [];
   const requiredSplits: string[] = [];
 
@@ -175,6 +278,7 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
         usesCleartextTraffic: false,
       },
       permissions,
+      declaredPermissions,
       activities,
       splits: { isBase: true, requiredSplits: [], presentSplits: [], missingSplits: [] },
     };
@@ -202,6 +306,17 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
       case "uses-permission-sdk-23": {
         const n = getAttr(el, "name");
         if (n) permissions.push(n);
+        break;
+      }
+      case "permission": {
+        const n = getAttr(el, "name");
+        if (n) {
+          declaredPermissions.push({
+            name: n,
+            protectionLevel: getAttr(el, "protectionLevel") || undefined,
+            description: getAttr(el, "description") || undefined,
+          });
+        }
         break;
       }
       case "application": {
@@ -276,6 +391,10 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
         const shortName = name.split(".").pop() + (isAlias ? " (activity-alias)" : "");
         if (launcher && !mainActivity) mainActivity = name;
 
+        const obfuscated = looksObfuscatedClassName(name) ||
+          (aliasTarget ? looksObfuscatedClassName(aliasTarget) : false);
+        if (obfuscated) flags.push("OBFUSCATED");
+
         activities.push({
           name,
           shortName,
@@ -289,6 +408,7 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
           severity,
           intentFilters,
           flags,
+          obfuscated: obfuscated || undefined,
         });
         break;
       }
@@ -325,6 +445,7 @@ function readManifest(doc: AxmlDocument): RawManifestExtract {
       usesCleartextTraffic,
     },
     permissions,
+    declaredPermissions,
     activities,
     splits,
   };
@@ -436,20 +557,46 @@ export async function analyzeApk(
   if (manifestBytes) {
     manifestDoc = decodeAxml(manifestBytes);
   }
-  const { manifest, permissions: permNames, activities, splits } = readManifest(manifestDoc);
-  const permissionsCatalog = buildPermissions(permNames);
+  const {
+    manifest,
+    permissions: permNames,
+    declaredPermissions,
+    activities,
+    splits,
+  } = readManifest(manifestDoc);
+  const permissionsCatalog = buildPermissions(permNames, manifest.package, declaredPermissions);
 
   /* 3. DEX disassembly (strings + types + methods + fields + classes) */
   onProgress(2, ANALYSIS_STEPS[2]);
-  const dexFiles = Object.entries(unzipped)
+
+  // Pull dex files from base AND from any split APKs (feature splits, etc.).
+  const dexFiles: [string, Uint8Array][] = Object.entries(unzipped)
     .filter(([n, b]) => /^classes\d*\.dex$/.test(n) && isDexMagic(b));
+  for (const [splitName, splitBytes] of Object.entries(containerInfo.splitApkBytes)) {
+    try {
+      const inner = unzipSync(splitBytes);
+      for (const [n, b] of Object.entries(inner)) {
+        if (/^classes\d*\.dex$/.test(n) && isDexMagic(b)) {
+          dexFiles.push([`${splitName}!${n}`, b]);
+        }
+      }
+    } catch {
+      /* surfaced below in the libs step */
+    }
+  }
 
   const dexStringEntries: StringEntry[] = [];
   const allDexStrings: string[] = [];
   let dexClassesUnion = "";
-  for (const [_name, bytes] of dexFiles) {
+  // Build a slim code index so the Code tab can render class headers + offer
+  // string-based "where in code" lookups for permissions/libraries.
+  const codeClasses: CodeClassRef[] = [];
+  const codeClassMap: Record<string, CodeClassRef> = {};
+  const codeDexStrings: CodeIndex["dexStrings"] = [];
+  for (const [dexName, bytes] of dexFiles) {
     const dis = parseDex(bytes);
     // Strings go to the strings tab + the YARA dex haystack.
+    const sampledForIndex: { off: string; v: string }[] = [];
     for (let i = 0; i < dis.strings.length; i++) {
       const v = dis.strings[i];
       if (!v || v.length < 4) continue;
@@ -462,6 +609,38 @@ export async function analyzeApk(
           v,
         });
       }
+      if (sampledForIndex.length < 4000 && isDisplayable(v)) {
+        sampledForIndex.push({ off: hexOffset(i), v });
+      }
+    }
+    codeDexStrings.push({ dex: dexName, strings: sampledForIndex });
+    // Method / field counts per class for the code index.
+    const mCount: Record<string, number> = {};
+    const fCount: Record<string, number> = {};
+    for (const m of dis.methods) {
+      if (m.className) mCount[m.className] = (mCount[m.className] || 0) + 1;
+    }
+    for (const f of dis.fields) {
+      if (f.className) fCount[f.className] = (fCount[f.className] || 0) + 1;
+    }
+    for (const c of dis.classes) {
+      if (!c.type) continue;
+      const dotted = c.type.startsWith("L") && c.type.endsWith(";")
+        ? c.type.slice(1, -1).replace(/\//g, ".")
+        : c.type;
+      if (codeClassMap[dotted]) continue;
+      const ref: CodeClassRef = {
+        type: c.type,
+        dotted,
+        dex: dexName,
+        superType: c.superType,
+        accessFlags: c.accessFlags,
+        interfaces: c.interfaces,
+        methodCount: mCount[c.type] || 0,
+        fieldCount: fCount[c.type] || 0,
+      };
+      codeClassMap[dotted] = ref;
+      codeClasses.push(ref);
     }
     // Append type names + method/field signatures to the dex haystack so that
     // YARA rules looking for class paths (e.g. "Lcom/stub/StubApp;",
@@ -478,9 +657,32 @@ export async function analyzeApk(
     }
   }
 
-  /* 4. Native libs */
+  const codeIndex: CodeIndex = {
+    classes: codeClassMap,
+    classList: codeClasses,
+    dexStrings: codeDexStrings,
+  };
+
+  /* 4. Native libs (base + every split) */
   onProgress(3, ANALYSIS_STEPS[3]);
-  const soEntries = Object.entries(unzipped).filter(([n]) => n.startsWith("lib/") && n.endsWith(".so"));
+  const soEntries: [string, Uint8Array][] = Object.entries(unzipped)
+    .filter(([n]) => n.startsWith("lib/") && n.endsWith(".so"));
+  /** Map "lib/<abi>/libfoo.so" → split source name, if any. */
+  const soSplitSource: Record<string, string> = {};
+  const splitParseFailures: string[] = [];
+  for (const [splitName, splitBytes] of Object.entries(containerInfo.splitApkBytes)) {
+    const ex = extractSoEntriesFrom(splitBytes);
+    if (!ex) {
+      splitParseFailures.push(splitName);
+      continue;
+    }
+    for (const [n, b] of ex.entries) {
+      // Avoid duplicates when the same lib path is present in base + split.
+      if (soEntries.some(([existing]) => existing === n)) continue;
+      soEntries.push([n, b]);
+      soSplitSource[n] = splitName;
+    }
+  }
   const soNames = soEntries.map(([n]) => n);
   const abis = new Set<string>();
   for (const n of soNames) {
@@ -538,6 +740,18 @@ export async function analyzeApk(
   /* 6. Libraries */
   onProgress(5, ANALYSIS_STEPS[5]);
   const detection = fingerprintLibraries(allDexStrings, soNames);
+
+  // Tag native-detected libraries with the split source they came from
+  // (best-effort: match by .so path containing the lib identifier).
+  for (const lib of detection.libraries) {
+    if (!lib.indicator) continue;
+    for (const [path, split] of Object.entries(soSplitSource)) {
+      if (lib.indicator.includes(path) || path.includes(lib.indicator)) {
+        (lib as LibraryItem).splitSource = split;
+        break;
+      }
+    }
+  }
 
   /* 7. YARA */
   onProgress(6, ANALYSIS_STEPS[6]);
@@ -638,6 +852,23 @@ export async function analyzeApk(
   // Obfuscation detection.
   const obfuscation = detectObfuscation(allDexStrings, soNames, unzipped);
 
+  // Build time: prefer the newest entry mtime from the base APK's central
+  // directory; merge in META-INF/MANIFEST.MF Build-Date / Created-By when set.
+  const baseApkForTime =
+    containerInfo.kind === "apk" ? bytes : containerInfo.baseApkBytes || bytes;
+  let buildTime: BuildTimeInfo | undefined;
+  const newest = newestZipEntryMtime(baseApkForTime);
+  const mfBytes = unzipped["META-INF/MANIFEST.MF"];
+  const mfParsed = mfBytes ? parseManifestMf(mfBytes) : {};
+  if (newest || mfParsed.buildDate || mfParsed.createdBy) {
+    buildTime = {
+      zipMtime: newest ? newest.toISOString() : null,
+      manifestBuildDate: mfParsed.buildDate,
+      manifestCreatedBy: mfParsed.createdBy,
+    };
+  }
+  manifest.buildTime = buildTime;
+
   // If a container surfaced split APKs, reflect them in the splits view.
   if (containerInfo.kind !== "apk" && containerInfo.splitApks.length > 0) {
     const splitLabels = containerInfo.splitApks.map((p) => {
@@ -650,6 +881,14 @@ export async function analyzeApk(
 
   // Errors / issues (analysis-time warnings).
   const errors: ErrorEntry[] = [...containerNotes];
+  if (splitParseFailures.length > 0) {
+    errors.push({
+      severity: "warn",
+      icon: "warn",
+      title: `Could not unzip ${splitParseFailures.length} split APK(s) — their libs aren't merged into the architecture summary.`,
+      detail: `Splits that failed to parse:\n  ${splitParseFailures.join("\n  ")}`,
+    });
+  }
   if (splits.missingSplits.length > 0 && containerInfo.kind === "apk") {
     errors.push({
       severity: "warn",
@@ -734,8 +973,10 @@ export async function analyzeApk(
     assets: { tree },
     rawFiles,
     decodedManifestXml: manifestDoc.xml,
+    codeIndex,
   };
 }
+
 
 function detectSchemes(files: Record<string, Uint8Array>, apkBytes: Uint8Array): string[] {
   const schemes: string[] = [];
@@ -825,6 +1066,8 @@ export interface ContainerInfo {
   baseApkBytes?: Uint8Array;
   baseApkName?: string;
   splitApks: string[];
+  /** Bytes for each split APK keyed by inner-zip name. */
+  splitApkBytes: Record<string, Uint8Array>;
   metaFiles: string[];
 }
 
@@ -872,7 +1115,7 @@ function detectContainer(
 
   // AAB — Android App Bundle: has BundleConfig.pb at the root.
   if (unzipped["BundleConfig.pb"] || fileName.toLowerCase().endsWith(".aab")) {
-    return { kind: "aab", splitApks: [], metaFiles: [] };
+    return { kind: "aab", splitApks: [], splitApkBytes: {}, metaFiles: [] };
   }
 
   const innerApks = entries.filter(([n]) => n.toLowerCase().endsWith(".apk"));
@@ -882,7 +1125,7 @@ function detectContainer(
   // nested .apk files. (We still allow forceContainer when the caller pre-
   // packed multiple files into a synthetic zip.)
   if (innerApks.length === 0 || (hasTopManifest && !forceContainer)) {
-    return { kind: "apk", splitApks: [], metaFiles: [] };
+    return { kind: "apk", splitApks: [], splitApkBytes: {}, metaFiles: [] };
   }
 
   const kind: ContainerInfo["kind"] = kindFromName(fileName) ?? "apks";
@@ -948,9 +1191,10 @@ function detectContainer(
     baseBytes = sorted[0][1];
   }
 
-  const splitApks = innerApks
-    .filter(([n]) => n !== baseName)
-    .map(([n]) => n);
+  const splitPairs = innerApks.filter(([n]) => n !== baseName);
+  const splitApks = splitPairs.map(([n]) => n);
+  const splitApkBytes: Record<string, Uint8Array> = {};
+  for (const [n, b] of splitPairs) splitApkBytes[n] = b;
 
   const metaFiles = entries
     .filter(([n]) => !n.toLowerCase().endsWith(".apk") && !n.toLowerCase().endsWith(".apk/"))
@@ -963,6 +1207,7 @@ function detectContainer(
     baseApkBytes: baseBytes ?? undefined,
     baseApkName: baseName ?? undefined,
     splitApks,
+    splitApkBytes,
     metaFiles,
   };
 }

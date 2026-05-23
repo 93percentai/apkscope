@@ -1,4 +1,5 @@
 import type { ApkData, AssetNode } from "../types";
+import { androidVersionFor } from "../analysis/sdk";
 import { Icon, type IconName } from "./atoms";
 
 interface Section {
@@ -15,6 +16,7 @@ const SECTIONS: Section[] = [
   { id: "libs",       label: "Libraries",      icon: "cube"    },
   { id: "yara",       label: "YARA matches",   icon: "flag"    },
   { id: "strings",    label: "Strings",        icon: "list"    },
+  { id: "code",       label: "Code",           icon: "code"    },
   { id: "assets",     label: "Files & assets", icon: "folder"  },
   { id: "errors",     label: "Issues",         icon: "alert"   },
 ];
@@ -64,6 +66,7 @@ export const Sidebar = ({
           else if (yaraWarn) cls = "warn";
         }
         if (s.id === "strings") count = data.strings.length;
+        if (s.id === "code") count = data.codeIndex?.classList.length ?? 0;
         if (s.id === "errors") {
           count = issues;
           if (issues) cls = "warn";
@@ -85,7 +88,19 @@ export const Sidebar = ({
       <div className="side-info">
         <div><span className="k">pkg</span> <span className="v">{data.manifest.package || "—"}</span></div>
         <div><span className="k">vname</span> <span className="v">{data.manifest.versionName || "—"} ({data.manifest.versionCode})</span></div>
-        <div><span className="k">target</span> <span className="v">API {data.manifest.targetSdk} / min {data.manifest.minSdk}</span></div>
+        <div>
+          <span className="k">target</span>{" "}
+          <span className="v">
+            API {data.manifest.targetSdk}
+            {androidVersionFor(data.manifest.targetSdk) && (
+              <span style={{ color: "var(--faint)" }}> ({androidVersionFor(data.manifest.targetSdk)})</span>
+            )}
+            {" / min "}{data.manifest.minSdk}
+            {androidVersionFor(data.manifest.minSdk) && (
+              <span style={{ color: "var(--faint)" }}> ({androidVersionFor(data.manifest.minSdk)})</span>
+            )}
+          </span>
+        </div>
         <div><span className="k">abis</span> <span className="v">{data.architecture.abis.length} · {data.architecture.primary || "—"}</span></div>
         <div><span className="k">sha256</span> <span className="v">{data.hashes.sha256.slice(0, 12)}…</span></div>
         <div><span className="k">parsed</span> <span className="v">{new Date(data.file.uploadedAt).toLocaleString()}</span></div>

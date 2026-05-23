@@ -1,6 +1,36 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ApkData, AssetNode } from "../types";
+import type { ApkData, AssetKind, AssetNode } from "../types";
+import { bufferLooksLikeText } from "../analysis/text-detect";
 import { Icon, formatBytes } from "./atoms";
+
+/** Render kinds that default to a hex dump. */
+const HEX_KINDS = new Set<AssetKind>(["dex", "so", "binary", "arsc", "cert"]);
+/** Render kinds that default to text. */
+const TEXT_KINDS = new Set<AssetKind>(["text", "xml", "manifest"]);
+
+interface RenderDecision {
+  /** What the natural (un-toggled) preview would be. */
+  natural: "hex" | "text" | "image" | "folder" | "manifest" | "none";
+  /** The button toggles to this view. */
+  toggleTo: "hex" | "text" | null;
+}
+
+function decideRender(node: FlatNode | undefined, bytes: Uint8Array | undefined): RenderDecision {
+  if (!node) return { natural: "none", toggleTo: null };
+  if (node.kind === "folder") return { natural: "folder", toggleTo: null };
+  if (node.kind === "image") return { natural: "image", toggleTo: null };
+  if (node.path === "AndroidManifest.xml") return { natural: "manifest", toggleTo: bytes ? "hex" : null };
+  if (TEXT_KINDS.has(node.kind)) return { natural: "text", toggleTo: bytes ? "hex" : null };
+  if (HEX_KINDS.has(node.kind)) {
+    // Heuristic: if the file is classified as generic binary but actually
+    // looks like text, default to text and let the user toggle to hex.
+    if (node.kind === "binary" && bytes && bufferLooksLikeText(bytes)) {
+      return { natural: "text", toggleTo: "hex" };
+    }
+    return { natural: "hex", toggleTo: bytes ? "text" : null };
+  }
+  return { natural: "none", toggleTo: bytes ? "hex" : null };
+}
 
 interface FlatNode extends AssetNode {
   path: string;
@@ -43,7 +73,8 @@ export const Assets = ({ data }: { data: ApkData }) => {
     // Last resort: the first non-folder entry.
     return flat.find((n) => n.kind !== "folder")?.path || "";
   });
-  const [forceHex, setForceHex] = useState(false);
+  // forceMode: when set, override the natural render with hex or text.
+  const [forceMode, setForceMode] = useState<"hex" | "text" | null>(null);
 
   const visible = flat.filter((n) => {
     const parts = n.path.split("/").filter(Boolean);
@@ -58,11 +89,19 @@ export const Assets = ({ data }: { data: ApkData }) => {
   const selectedBytes =
     selectedNode && data.rawFiles ? data.rawFiles[selectedNode.path] : undefined;
 
-  // Reset the hex toggle whenever the selection changes — keeps the default
+  // Reset the toggle whenever the selection changes — keeps the default
   // friendly view (decoded manifest XML, image bitmap, etc.) per file.
   useEffect(() => {
-    setForceHex(false);
+    setForceMode(null);
   }, [selected]);
+
+  const decision = decideRender(selectedNode, selectedBytes);
+  // The mode we're rendering in right now (force overrides natural).
+  const activeMode: RenderDecision["natural"] =
+    forceMode === "hex" ? "hex" : forceMode === "text" ? "text" : decision.natural;
+  // The button label flips: if we're currently showing hex, the button takes you to text, and vice versa.
+  const buttonTarget: "hex" | "text" | null =
+    activeMode === "hex" ? "text" : activeMode === "text" || activeMode === "manifest" ? "hex" : decision.toggleTo;
 
   const toggleFolder = (p: string) => {
     setCollapsed((prev) => {
@@ -152,14 +191,32 @@ export const Assets = ({ data }: { data: ApkData }) => {
               )}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
-              <button
-                className={`iconbtn ${forceHex ? "primary" : ""}`}
-                onClick={() => setForceHex((v) => !v)}
-                disabled={!selectedBytes}
-                title={selectedBytes ? "Toggle raw hex view" : "File not buffered for preview"}
-              >
-                <Icon name="eye" size={10} /> hex
-              </button>
+              {buttonTarget && (
+                <button
+                  className={`iconbtn ${forceMode ? "primary" : ""}`}
+                  onClick={() => {
+                    // Toggle: if we're not forcing, force the opposite of natural.
+                    // If we ARE forcing and clicking returns to natural, clear the override.
+                    if (forceMode === buttonTarget) {
+                      setForceMode(null);
+                    } else if (buttonTarget === decision.natural) {
+                      setForceMode(null);
+                    } else {
+                      setForceMode(buttonTarget);
+                    }
+                  }}
+                  disabled={!selectedBytes}
+                  title={
+                    !selectedBytes
+                      ? "File not buffered for preview"
+                      : buttonTarget === "hex"
+                        ? "Show raw hex dump"
+                        : "Decode as UTF-8 text"
+                  }
+                >
+                  <Icon name="eye" size={10} /> {buttonTarget}
+                </button>
+              )}
               <button
                 className="iconbtn"
                 onClick={onDownload}
@@ -175,7 +232,7 @@ export const Assets = ({ data }: { data: ApkData }) => {
               node={selectedNode}
               apk={data}
               bytes={selectedBytes}
-              forceHex={forceHex}
+              mode={activeMode}
             />
           </div>
         </div>
@@ -188,64 +245,48 @@ const AssetPreview = ({
   node,
   apk,
   bytes,
-  forceHex,
+  mode,
 }: {
   node: FlatNode | undefined;
   apk: ApkData;
   bytes: Uint8Array | undefined;
-  forceHex: boolean;
+  mode: RenderDecision["natural"];
 }) => {
   if (!node) return null;
 
-  // Force-hex overrides all other render paths when we have bytes.
-  if (forceHex && bytes) {
-    return <HexDump path={node.path} kind={node.kind} suspicious={node.suspicious} bytes={bytes} totalSize={node.size || bytes.length} />;
-  }
-
-  // AndroidManifest.xml: prefer the decoded XML the worker already produced.
-  if (node.path === "AndroidManifest.xml") {
-    return <pre>{apk.decodedManifestXml || "(could not decode AXML)"}</pre>;
-  }
-
-  // Images: render the actual bitmap from the buffered bytes.
-  if (node.kind === "image") {
-    return <ImagePreview node={node} bytes={bytes} />;
-  }
-
-  if (node.kind === "folder") {
+  if (mode === "folder") {
     return (
       <div style={{ color: "var(--dim)", fontFamily: "var(--mono)", fontSize: 12 }}>
         — directory · {node.children?.length || 0} entries —
       </div>
     );
   }
-
-  // Binary-ish kinds: hex dump if we have bytes, otherwise size hint.
-  if (
-    node.kind === "dex" ||
-    node.kind === "so" ||
-    node.kind === "binary" ||
-    node.kind === "arsc" ||
-    node.kind === "cert"
-  ) {
-    if (bytes) {
-      return <HexDump path={node.path} kind={node.kind} suspicious={node.suspicious} bytes={bytes} totalSize={node.size || bytes.length} />;
-    }
-    return (
-      <div style={{ color: "var(--dim)", fontFamily: "var(--mono)", fontSize: 12 }}>
-        {node.suspicious && (
-          <div className="banner">
-            <Icon name="alert" size={12} /> flagged: high-entropy / matches malware-related pattern · review carefully
-          </div>
-        )}
-        kind: {node.kind} · size: {formatBytes(node.size)} · contents not buffered to the UI thread (over the preview cap).
-        Use <code style={{ color: "var(--accent)" }}>download</code> after re-running the analyzer with a smaller cap, or open the APK with a dedicated reverser (jadx / radare2).
-      </div>
-    );
+  if (mode === "image") {
+    return <ImagePreview node={node} bytes={bytes} />;
   }
-
-  // Text-ish kinds.
-  if (bytes && (node.kind === "text" || node.kind === "xml")) {
+  if (mode === "manifest") {
+    return <pre>{apk.decodedManifestXml || "(could not decode AXML)"}</pre>;
+  }
+  if (mode === "hex") {
+    if (!bytes) {
+      return (
+        <div style={{ color: "var(--dim)", fontFamily: "var(--mono)", fontSize: 12 }}>
+          {node.suspicious && (
+            <div className="banner">
+              <Icon name="alert" size={12} /> flagged: high-entropy / matches malware-related pattern · review carefully
+            </div>
+          )}
+          kind: {node.kind} · size: {formatBytes(node.size)} · contents not buffered to the UI thread (over the preview cap).
+          Use <code style={{ color: "var(--accent)" }}>download</code> after re-running the analyzer with a smaller cap, or open the APK with a dedicated reverser (jadx / radare2).
+        </div>
+      );
+    }
+    return <HexDump path={node.path} kind={node.kind} suspicious={node.suspicious} bytes={bytes} totalSize={node.size || bytes.length} />;
+  }
+  if (mode === "text") {
+    if (!bytes) {
+      return <pre style={{ color: "var(--dim)" }}>— bytes not buffered —</pre>;
+    }
     return <TextPreview bytes={bytes} />;
   }
 

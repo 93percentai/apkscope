@@ -2,7 +2,13 @@ import { useState } from "react";
 import type { ApkData } from "../types";
 import { Badge, Icon, SEVERITY_LABEL, SevDot } from "./atoms";
 
-export const Libraries = ({ data }: { data: ApkData }) => {
+export const Libraries = ({
+  data,
+  onShowCode,
+}: {
+  data: ApkData;
+  onShowCode?: (target: { kind: "library"; name: string; indicator?: string }) => void;
+}) => {
   const [open, setOpen] = useState<Set<string>>(new Set(["jiagu"]));
   const [q, setQ] = useState("");
 
@@ -76,7 +82,24 @@ export const Libraries = ({ data }: { data: ApkData }) => {
                   </div>
                 </div>
                 <div className="lib-meta">
+                  {l.splitSource && (
+                    <span title={`from ${l.splitSource}`}>
+                      <Badge kind="info">split</Badge>
+                    </span>
+                  )}
                   <Badge kind={l.severity}>{SEVERITY_LABEL[l.severity]}</Badge>
+                  {onShowCode && (
+                    <button
+                      className="iconbtn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onShowCode({ kind: "library", name: l.name, indicator: l.indicator });
+                      }}
+                      title="Find references in dex code"
+                    >
+                      <Icon name="code" size={10} /> code
+                    </button>
+                  )}
                 </div>
               </div>
               {open.has(l.id) && (

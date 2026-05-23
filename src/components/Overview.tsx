@@ -1,5 +1,21 @@
 import type { ApkData, Severity } from "../types";
+import { androidVersionFor } from "../analysis/sdk";
 import { Badge, CopyChip, Icon, SevDot, formatBytes } from "./atoms";
+
+const formatSdk = (api: number): { api: string; name: string | null } => {
+  if (!api || api < 1) return { api: "?", name: null };
+  return { api: String(api), name: androidVersionFor(api) };
+};
+
+const formatBuildTime = (iso: string | null | undefined): string => {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    return d.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  } catch {
+    return iso;
+  }
+};
 
 const VerdictTile = ({
   label,
@@ -65,15 +81,45 @@ export const Overview = ({ data }: { data: ApkData }) => {
           </div>
           <div className="kv">
             <div className="kv-k">SDK target / min / compile</div>
-            <div className="kv-v flex">
-              <span>{manifest.targetSdk}</span>
-              {manifest.targetSdk > 0 && manifest.targetSdk < 33 && (
-                <Badge kind="warn">target&lt;33 · play minimum</Badge>
-              )}
-              <span style={{ color: "var(--faint)" }}>/ {manifest.minSdk}</span>
-              <span style={{ color: "var(--faint)" }}>/ {manifest.compileSdk || "?"}</span>
+            <div className="kv-v" style={{ display: "block" }}>
+              <div className="kv-v flex" style={{ marginBottom: 4 }}>
+                <span>
+                  target {formatSdk(manifest.targetSdk).api}
+                  {formatSdk(manifest.targetSdk).name && (
+                    <span style={{ color: "var(--muted)" }}> · {formatSdk(manifest.targetSdk).name}</span>
+                  )}
+                </span>
+                {manifest.targetSdk > 0 && manifest.targetSdk < 33 && (
+                  <Badge kind="warn">target&lt;33 · play minimum</Badge>
+                )}
+              </div>
+              <div style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                min {formatSdk(manifest.minSdk).api}
+                {formatSdk(manifest.minSdk).name && ` · ${formatSdk(manifest.minSdk).name}`}
+                {" · "}compile {formatSdk(manifest.compileSdk).api}
+                {formatSdk(manifest.compileSdk).name && ` · ${formatSdk(manifest.compileSdk).name}`}
+              </div>
             </div>
           </div>
+          {manifest.buildTime && (
+            <div className="kv">
+              <div className="kv-k">Build time</div>
+              <div className="kv-v" style={{ display: "block" }}>
+                <div>{formatBuildTime(manifest.buildTime.zipMtime)}</div>
+                <div style={{ color: "var(--muted)", fontSize: 11 }}>
+                  {manifest.buildTime.zipMtime
+                    ? "from newest ZIP entry mtime"
+                    : "no ZIP timestamp"}
+                  {manifest.buildTime.manifestBuildDate && (
+                    <> · MANIFEST.MF Build-Date: {manifest.buildTime.manifestBuildDate}</>
+                  )}
+                  {manifest.buildTime.manifestCreatedBy && (
+                    <> · {manifest.buildTime.manifestCreatedBy}</>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="kv">
             <div className="kv-k">Architecture (abis)</div>
             <div className="kv-v flex">
@@ -194,6 +240,64 @@ export const Overview = ({ data }: { data: ApkData }) => {
             sub={obfuscation.packer ? "static analysis will be partial until unpacked" : "—"}
             sev={obfuscation.packer ? "danger" : "ok"}
           />
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head"><span className="dot" /> Build &amp; format</div>
+        <div className="kv-grid">
+          <div className="kv">
+            <div className="kv-k">Container format</div>
+            <div className="kv-v">
+              {data.file.name?.toLowerCase().endsWith(".apks") ? "APKS bundle"
+                : data.file.name?.toLowerCase().endsWith(".xapk") ? "XAPK bundle"
+                : data.file.name?.toLowerCase().endsWith(".apkm") ? "APKM bundle"
+                : data.file.name?.toLowerCase().endsWith(".aab") ? "AAB (Android App Bundle)"
+                : "APK"}
+            </div>
+          </div>
+          <div className="kv">
+            <div className="kv-k">Splits</div>
+            <div className="kv-v" style={{ display: "block" }}>
+              <div>
+                {splits.presentSplits.length} present
+                {splits.missingSplits.length > 0 && (
+                  <> · <span style={{ color: "var(--warning)" }}>{splits.missingSplits.length} missing</span></>
+                )}
+              </div>
+              {splits.presentSplits.length > 0 && (
+                <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>
+                  {splits.presentSplits.join(", ")}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="kv">
+            <div className="kv-k">Native code</div>
+            <div className="kv-v">
+              {architecture.hasNativeCode
+                ? `${architecture.nativeLibCount} .so across ${architecture.abis.length} ABI${architecture.abis.length === 1 ? "" : "s"}`
+                : "none"}
+            </div>
+          </div>
+          <div className="kv">
+            <div className="kv-k">Parsed in</div>
+            <div className="kv-v">{data.file.parsedIn}s</div>
+          </div>
+          <div className="kv">
+            <div className="kv-k">Build time</div>
+            <div className="kv-v">
+              {manifest.buildTime?.zipMtime
+                ? formatBuildTime(manifest.buildTime.zipMtime)
+                : <span style={{ color: "var(--faint)" }}>not available</span>}
+            </div>
+          </div>
+          <div className="kv">
+            <div className="kv-k">Application class</div>
+            <div className="kv-v">
+              {manifest.applicationName || <span style={{ color: "var(--faint)" }}>default android.app.Application</span>}
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -22,6 +22,16 @@ export interface ManifestInfo {
   networkSecurityConfig: string | null;
   usesCleartextTraffic: boolean;
   applicationName: string | null;
+  buildTime?: BuildTimeInfo;
+}
+
+export interface BuildTimeInfo {
+  /** ISO 8601 timestamp derived from the newest ZIP entry mtime. */
+  zipMtime: string | null;
+  /** Build-Date line from META-INF/MANIFEST.MF when present. */
+  manifestBuildDate?: string;
+  /** Created-By line from META-INF/MANIFEST.MF when present. */
+  manifestCreatedBy?: string;
 }
 
 export interface Hashes {
@@ -94,12 +104,21 @@ export interface ObfuscationInfo {
   packer: string | null;
 }
 
+export type PermissionOrigin = "android" | "own" | "thirdParty";
+
 export interface PermissionItem {
   name: string;
   protection: string;
   severity: Severity;
   desc: string;
   tags?: string[];
+  /** Where the permission comes from:
+   *  - "android": framework permission (android.permission.* / android.*)
+   *  - "own": declared by this app (via <permission> or matches package prefix)
+   *  - "thirdParty": defined by another app / SDK (e.g. c2dm, vendors). */
+  origin: PermissionOrigin;
+  /** True for permissions this app declared with its own <permission> tag. */
+  declaredHere?: boolean;
 }
 
 export interface IntentFilterData {
@@ -128,6 +147,8 @@ export interface ActivityItem {
   intentFilters: IntentFilter[];
   flags?: string[];
   note?: string;
+  /** True if the activity name looks R8/ProGuard-mangled (e.g. "kj.Jte"). */
+  obfuscated?: boolean;
 }
 
 export interface LibraryItem {
@@ -140,6 +161,8 @@ export interface LibraryItem {
   indicator?: string;
   note?: string;
   url?: string;
+  /** Name of the split APK this library was found in, if any. */
+  splitSource?: string;
 }
 
 export interface YaraMatch {
@@ -193,6 +216,35 @@ export interface AssetNode {
   bufferedInPreview?: boolean;
 }
 
+export interface CodeClassRef {
+  /** Dex type descriptor, e.g. "Lcom/foo/Bar;". */
+  type: string;
+  /** Dotted form, e.g. "com.foo.Bar". */
+  dotted: string;
+  /** Name of the dex file (e.g. "classes.dex"). */
+  dex: string;
+  superType: string | null;
+  accessFlags: number;
+  interfaces: string[];
+  methodCount: number;
+  fieldCount: number;
+}
+
+export interface CodeStringRef {
+  dex: string;
+  off: string;
+  v: string;
+}
+
+export interface CodeIndex {
+  /** All class declarations across all dex files, keyed by dotted name. */
+  classes: Record<string, CodeClassRef>;
+  /** Flat list (lossless) for iteration. */
+  classList: CodeClassRef[];
+  /** Sampled dex strings (capped) for substring search; keyed by dex name. */
+  dexStrings: { dex: string; strings: { off: string; v: string }[] }[];
+}
+
 export interface ApkData {
   file: FileInfo;
   manifest: ManifestInfo;
@@ -214,6 +266,8 @@ export interface ApkData {
   rawFiles?: Record<string, Uint8Array>;
   /** Decoded AndroidManifest.xml text (best-effort). */
   decodedManifestXml?: string;
+  /** Lightweight code index for the "show in code" feature. */
+  codeIndex?: CodeIndex;
 }
 
 export type WorkerProgress =

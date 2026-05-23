@@ -12,25 +12,33 @@ import { Yara } from "./components/Yara";
 import { Strings } from "./components/Strings";
 import { Assets } from "./components/Assets";
 import { Errors } from "./components/Errors";
+import { CodeRef, type CodeTarget } from "./components/CodeRef";
 
 export default function App() {
   const [data, setData] = useState<ApkData | null>(null);
   const [active, setActive] = useState("overview");
   const [showDrop, setShowDrop] = useState(true);
+  const [codeTarget, setCodeTarget] = useState<CodeTarget | null>(null);
 
   const hasFile = data !== null;
+
+  const showCode = (target: CodeTarget) => {
+    setCodeTarget(target);
+    setActive("code");
+  };
 
   const renderSection = () => {
     if (!data) return null;
     switch (active) {
       case "overview":   return <Overview data={data} />;
       case "signing":    return <Signing data={data} />;
-      case "perms":      return <Permissions data={data} />;
-      case "activities": return <Activities data={data} />;
-      case "libs":       return <Libraries data={data} />;
+      case "perms":      return <Permissions data={data} onShowCode={showCode} />;
+      case "activities": return <Activities data={data} onShowCode={showCode} />;
+      case "libs":       return <Libraries data={data} onShowCode={showCode} />;
       case "yara":       return <Yara data={data} />;
       case "strings":    return <Strings data={data} />;
       case "assets":     return <Assets data={data} />;
+      case "code":       return <CodeRef data={data} target={codeTarget} onClear={() => setCodeTarget(null)} />;
       case "errors":     return <Errors data={data} />;
       default:           return <Overview data={data} />;
     }
@@ -40,7 +48,18 @@ export default function App() {
     <div className="app">
       <Header data={data} hasFile={hasFile} onNewScan={() => setShowDrop(true)} />
       <div className="shell" style={{ position: "relative" }}>
-        {data ? <Sidebar active={active} onChange={setActive} data={data} /> : <div className="sidebar" />}
+        {data ? (
+          <Sidebar
+            active={active}
+            onChange={(id) => {
+              if (id !== "code") setCodeTarget(null);
+              setActive(id);
+            }}
+            data={data}
+          />
+        ) : (
+          <div className="sidebar" />
+        )}
         <div className="main">
           {data ? renderSection() : <EmptyState />}
         </div>
@@ -52,6 +71,7 @@ export default function App() {
               setData(d);
               setShowDrop(false);
               setActive("overview");
+              setCodeTarget(null);
             }}
           />
         )}

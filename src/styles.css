@@ -7,9 +7,9 @@
   --border: oklch(0.32 0.012 245);
   --border-strong: oklch(0.40 0.013 245);
   --text: oklch(0.95 0.005 245);
-  --muted: oklch(0.70 0.011 245);
-  --dim: oklch(0.55 0.011 245);
-  --faint: oklch(0.42 0.011 245);
+  --muted: oklch(0.82 0.011 245);
+  --dim: oklch(0.72 0.011 245);
+  --faint: oklch(0.62 0.011 245);
   --accent: oklch(0.74 0.14 230);
   --accent-dim: oklch(0.55 0.10 230);
   --danger: oklch(0.66 0.21 22);
@@ -172,6 +172,11 @@ input, select, textarea { font-family: inherit; color: inherit; }
   min-width: 0;
 }
 .shell.compact .main { padding: 16px 22px 60px; }
+/* Stretch the inner section so cards fill the viewport instead of leaving
+ * a tall grey gutter when the page is short. The last card grows to fill;
+ * inner content sticks to its natural top alignment via the flex column. */
+.main > div { display: flex; flex-direction: column; min-height: calc(100vh - 48px - 104px); }
+.main > div > .card:last-of-type { flex: 1 0 auto; }
 
 .section-head { margin-bottom: 20px; }
 .section-eyebrow {
@@ -210,7 +215,7 @@ input, select, textarea { font-family: inherit; color: inherit; }
 /* Grid of mini-data */
 .kv-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1px;
   background: var(--border);
 }
@@ -392,6 +397,33 @@ input, select, textarea { font-family: inherit; color: inherit; }
 .perm-name { font-family: var(--mono); font-size: 12px; color: var(--text); }
 .perm-desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .perm-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.perm-code { align-self: center; flex-shrink: 0; }
+
+.perm-group { border-bottom: 1px solid var(--border); }
+.perm-group:last-child { border-bottom: 0; }
+.perm-group-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px;
+  background: var(--bg-2);
+  cursor: pointer; user-select: none;
+  font-family: var(--mono); font-size: 11.5px;
+  border-bottom: 1px solid var(--border);
+}
+.perm-group-head:hover { background: var(--panel-2); }
+.perm-group-title { color: var(--text); text-transform: uppercase; letter-spacing: 0.06em; }
+.perm-group-count {
+  margin-left: auto;
+  font-size: 10.5px; color: var(--muted);
+  padding: 1px 7px; background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.perm-group-blurb {
+  padding: 10px 14px;
+  background: var(--panel);
+  color: var(--muted); font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.55;
+}
 
 /* ===== Library row ===== */
 .lib-row {
@@ -563,6 +595,61 @@ input, select, textarea { font-family: inherit; color: inherit; }
   margin-bottom: 16px;
 }
 .banner.danger { background: oklch(0.30 0.10 22 / 0.3); border-color: oklch(0.50 0.16 22); color: var(--danger); }
+.banner.banner-info { background: oklch(0.30 0.08 230 / 0.3); border-color: oklch(0.50 0.10 230); color: var(--info); }
+.banner.banner-info b { color: var(--text); }
+.banner.banner-info code { background: var(--bg); color: var(--accent); padding: 1px 5px; border-radius: 2px; }
+
+/* ===== Code view ===== */
+.code-body { display: flex; flex-direction: column; gap: 14px; padding: 14px; }
+.code-target {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  font-family: var(--mono); font-size: 12px;
+}
+.code-descr {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--muted);
+  padding: 0 2px;
+}
+.code-block {
+  background: var(--panel-2); border: 1px solid var(--border);
+}
+.code-block-head {
+  padding: 8px 12px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.code-pre {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: var(--mono); font-size: 11.5px;
+  color: var(--text);
+  white-space: pre;
+  overflow-x: auto;
+}
+.code-list {
+  max-height: 360px; overflow-y: auto;
+}
+.code-list-row {
+  padding: 5px 14px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 11.5px;
+  color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.code-list-row:last-child { border-bottom: 0; }
+.code-list-row:hover { background: var(--panel); }
+.code-empty {
+  padding: 14px;
+  color: var(--muted);
+  font-family: var(--mono); font-size: 11.5px;
+  line-height: 1.6;
+}
+.code-empty code { color: var(--accent); }
 
 /* Signing strip */
 .sig-strip {
