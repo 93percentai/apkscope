@@ -6,7 +6,7 @@ import { Icon } from "./atoms";
 interface DropZoneProps {
   canClose: boolean;
   onClose: () => void;
-  onDone: (data: ApkData) => void;
+  onDone: (data: ApkData, sourceFiles: File[]) => void;
 }
 
 interface LogLine {
@@ -68,7 +68,7 @@ export const DropZone = ({ canClose, onClose, onDone }: DropZoneProps) => {
         setTimeout(() => {
           worker.terminate();
           workerRef.current = null;
-          onDone(msg.data);
+          onDone(msg.data, files);
         }, 250);
       } else if (msg.kind === "error") {
         setErrorMsg(msg.message);

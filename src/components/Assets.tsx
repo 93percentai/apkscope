@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { unzipSync } from "fflate";
 import type { ApkData, AssetKind, AssetNode } from "../types";
 import { bufferLooksLikeText } from "../analysis/text-detect";
 import { Icon, formatBytes } from "./atoms";
@@ -60,7 +61,7 @@ const imageMime = (path: string): string | null => {
   return null;
 };
 
-export const Assets = ({ data }: { data: ApkData }) => {
+export const Assets = ({ data, sourceFiles = [] }: { data: ApkData; sourceFiles?: File[] }) => {
   const flat = useMemo(() => flattenTree(data.assets.tree), [data]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string>(() => {
@@ -112,14 +113,32 @@ export const Assets = ({ data }: { data: ApkData }) => {
     });
   };
 
-  const onDownload = () => {
-    if (!selectedNode || !selectedBytes) return;
+  const onDownload = async () => {
+    if (!selectedNode || selectedNode.kind === "folder") return;
+    let bytes: Uint8Array | undefined = selectedBytes;
+    if (!bytes) {
+      for (const file of sourceFiles) {
+        try {
+          const buf = await file.arrayBuffer();
+          const result = unzipSync(new Uint8Array(buf), {
+            filter: (info) => info.name === selectedNode.path,
+          });
+          if (result[selectedNode.path]) {
+            bytes = result[selectedNode.path];
+            break;
+          }
+        } catch {
+          // try next source file
+        }
+      }
+    }
+    if (!bytes) return;
     // Sanitize the suggested filename: strip directories and any path-
     // traversal segments so a malicious entry name like "../../poison.txt"
     // can't suggest writing outside the browser's chosen download dir.
     const safeName =
       (selectedNode.path.split("/").pop() || "file").replace(/[^A-Za-z0-9._-]+/g, "_") || "file";
-    const blob = new Blob([selectedBytes as BlobPart]);
+    const blob = new Blob([bytes as unknown as BlobPart]);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -220,8 +239,8 @@ export const Assets = ({ data }: { data: ApkData }) => {
               <button
                 className="iconbtn"
                 onClick={onDownload}
-                disabled={!selectedBytes}
-                title={selectedBytes ? "Save raw bytes" : "File not buffered for preview"}
+                disabled={selectedNode?.kind === "folder" || (!selectedBytes && sourceFiles.length === 0)}
+                title={selectedBytes || sourceFiles.length > 0 ? "Save raw bytes" : "File not buffered for preview"}
               >
                 <Icon name="download" size={10} /> download
               </button>
