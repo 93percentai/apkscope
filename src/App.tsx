@@ -16,6 +16,7 @@ import { CodeRef, type CodeTarget } from "./components/CodeRef";
 
 export default function App() {
   const [data, setData] = useState<ApkData | null>(null);
+  const [sourceFiles, setSourceFiles] = useState<File[]>([]);
   const [active, setActive] = useState("overview");
   const [showDrop, setShowDrop] = useState(true);
   const [codeTarget, setCodeTarget] = useState<CodeTarget | null>(null);
@@ -37,7 +38,7 @@ export default function App() {
       case "libs":       return <Libraries data={data} onShowCode={showCode} />;
       case "yara":       return <Yara data={data} />;
       case "strings":    return <Strings data={data} />;
-      case "assets":     return <Assets data={data} />;
+      case "assets":     return <Assets data={data} sourceFiles={sourceFiles} />;
       case "code":       return <CodeRef data={data} target={codeTarget} onClear={() => setCodeTarget(null)} />;
       case "errors":     return <Errors data={data} />;
       default:           return <Overview data={data} />;
@@ -67,8 +68,9 @@ export default function App() {
           <DropZone
             canClose={hasFile}
             onClose={() => setShowDrop(false)}
-            onDone={(d) => {
+            onDone={(d, files) => {
               setData(d);
+              setSourceFiles(files);
               setShowDrop(false);
               setActive("overview");
               setCodeTarget(null);
